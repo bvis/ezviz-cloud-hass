@@ -319,6 +319,27 @@ async def test_a_code_on_video_that_is_not_encrypted_is_left_out(
     assert "Door (BK1) sends video that is not encrypted" in warnings[0].getMessage()
 
 
+async def test_the_code_is_tried_on_the_first_keyframe_that_has_a_parameter_set(
+    upstream: _Upstream,
+) -> None:
+    """A keyframe without one (its track was filtered out) doesn't end the check."""
+    stream = _stream("SECRET")
+    bare, key = _gop(b"bare"), _gop(CLEAR_SET)
+
+    def garble(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+        return [p.replace(CLEAR_SET, NOISE_SET) if code else p for p in packs]
+
+    with patch.object(live, "decrypt_packs", garble):
+        frames = stream.frames()
+        pending = asyncio.ensure_future(anext(frames))
+        await asyncio.sleep(0)
+        upstream.queue.put_nowait(IMKH + _gop(b"stale") + bare + key + PACK)
+        assert await pending == bare
+        assert await anext(frames) == key
+        await frames.aclose()
+    await stream.async_close()
+
+
 async def test_a_code_that_does_not_fit_is_reported(
     upstream: _Upstream, caplog: pytest.LogCaptureFixture
 ) -> None:

@@ -178,7 +178,7 @@ class LiveStream:
         end: _Item = None
         packs: PackSplitter | None = None
         received = handed = 0
-        checked = False  # whether the code was tried against a keyframe of this open
+        checked = False  # whether the code was tried against a parameter set of this open
         loop = asyncio.get_running_loop()
         report_at = loop.time() + _REPORT_EVERY
         try:
@@ -230,9 +230,11 @@ class LiveStream:
                         clear = await self._hass.async_add_executor_job(
                             decrypt_packs, [p for p, _ in kept], code, packs.codec
                         )
-                        if code and not checked and self._code_unused(kept, clear, packs.codec):
-                            code, clear = None, [p for p, _ in kept]
-                        checked = checked or any(key for _, key in kept)
+                        if code and not checked:
+                            unused = self._code_unused(kept, clear, packs.codec)
+                            checked = unused is not None
+                            if unused:
+                                code, clear = None, [p for p, _ in kept]
                         for pack, (_, keyframe) in zip(clear, kept, strict=True):
                             self._broadcast((pack, keyframe), track)
                     self._video = self._video or any(key for _, key in batch)
@@ -263,8 +265,13 @@ class LiveStream:
             for queue in self._readers:
                 queue.put_nowait(end)
 
-    def _code_unused(self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str) -> bool:
-        """Try the code against the first keyframe; True when the video needs none.
+    def _code_unused(
+        self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str
+    ) -> bool | None:
+        """Try the code against a keyframe; True when the video needs none.
+
+        None when these packs had no parameter set to look at (a track that was
+        filtered out, a group without one): the next ones are tried.
 
         A camera with video encryption off sends video that reads as it comes, and
         decrypting it with a saved code turns it into noise: then the code is left
@@ -296,7 +303,7 @@ class LiveStream:
                     "its label unless it was changed"
                 )
             return False
-        return False
+        return None
 
     def _warn_once(self, message: str) -> None:
         if message not in self._warned:
