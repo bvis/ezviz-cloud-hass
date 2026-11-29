@@ -22,6 +22,7 @@ from custom_components.ezviz_cloud.snapshot import (
     async_ps_to_mp4,
     decrypt_packs,
     keep_video,
+    parameter_set_reads,
 )
 
 IMKH = b"IMKH" + b"\x00" * 36
@@ -572,3 +573,25 @@ def test_rtp_closes_a_picture_when_the_timestamp_moves_on() -> None:
     assert rtp.feed(_rtp(IDR, marker=False)) == b""
     out = rtp.feed(_rtp(P_FRAME, seq=2, ts=6000, marker=False))
     assert _rtp_nals(out) == [IDR]
+
+
+CLEAR_SET = b"\x00\x00\x01\x40\x01\x0c\x01\xff\xff\x01\x60"
+NOISE_SET = b"\x00\x00\x01\x40\x01\x36\x45\x23\x0e\x9a\x68"
+
+
+@pytest.mark.parametrize(
+    ("pack", "codec", "reads"),
+    [
+        (_gop(CLEAR_SET), "hevc", True),
+        (_gop(NOISE_SET), "hevc", False),
+        (_gop(b"no parameter set"), "hevc", None),
+        (CLEAR_SET[:8], "hevc", None),
+        (_gop(b"\x00\x00\x01\x67\x64\x00\x1f", 0x1B), "h264", True),
+        (_gop(b"\x00\x00\x01\x67\xf4\x8e\xac", 0x1B), "h264", False),
+        (_gop(b"\x00\x00\x01\x67\x64\x03\x1f", 0x1B), "h264", False),
+        (_gop(b"\x00\x00\x01\x41\x64\x00\x1f", 0x1B), "h264", None),
+        (b"\x00\x00\x01\x67\x64", "h264", None),
+    ],
+)
+def test_parameter_set_reads(pack: bytes, codec: str, reads: bool | None) -> None:
+    assert parameter_set_reads(pack, codec) is reads

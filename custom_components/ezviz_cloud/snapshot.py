@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from collections.abc import AsyncIterator, Iterator
 
 import aiohttp
@@ -463,6 +464,30 @@ def decrypt_packs(packs: list[bytes], code: str | None, codec: str) -> list[byte
         out.append(clear[pos : pos + len(pack)])
         pos += len(pack)
     return out
+
+
+_H264_PROFILES = frozenset({44, 66, 77, 83, 86, 88, 100, 110, 118, 122, 128, 244})
+_H264_SPS = re.compile(rb"\x00\x00\x01[\x27\x47\x67]")
+
+
+def parameter_set_reads(pack: bytes, codec: str) -> bool | None:
+    """Whether the first parameter set of a keyframe pack reads as video.
+
+    None when the pack has none. Only bits the codec fixes are looked at: the
+    0xFFFF every H.265 video parameter set carries, a known profile and the two
+    zero bits of an H.264 sequence one. Encrypted, or decrypted with the wrong
+    code, they come out as noise.
+    """
+    if codec == "hevc":
+        i = pack.find(b"\x00\x00\x01\x40\x01")
+        if i < 0 or i + 9 > len(pack):
+            return None
+        return pack[i + 7 : i + 9] == b"\xff\xff"
+    found = _H264_SPS.search(pack)
+    if found is None or found.end() + 2 > len(pack):
+        return None
+    i = found.end()
+    return pack[i] in _H264_PROFILES and not pack[i + 1] & 0x03
 
 
 async def async_ps_to_jpeg(ps: bytes, ffmpeg_bin: str) -> bytes:

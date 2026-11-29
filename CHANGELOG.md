@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Doorbells whose serial has a hyphen, such as the CPD5 (#50).** The integration failed to load with "Unsafe serial" as soon as the account had one of these, so no camera worked. Found and fixed by @ngiraldes.
 - **Live video on cameras that send their stream as RTP, such as the EP4.** The *Live* camera got the video but showed nothing and kept dropping to unavailable, and photo and clip buttons failed the same way. The integration now reads that stream too, in H.265 or H.264, with or without a verification code. Not yet confirmed on an EP4 (#46). **Requests to EZVIZ:** none changed.
+- **A verification code saved for a camera whose video is not encrypted.** The video came out as noise, so the *Live* camera stayed unavailable and photos and clips failed. The integration now notices on the first picture, leaves the code out and says so once in the log. When a saved code doesn't fit an encrypted camera, the log now says that too, with where to fix it (#37, #52). **Requests to EZVIZ:** none extra.
 
 ## [0.14.0] - 2026-11-23
 
