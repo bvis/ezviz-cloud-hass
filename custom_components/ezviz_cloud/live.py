@@ -28,7 +28,13 @@ from homeassistant.helpers.http import KEY_HASS, HomeAssistantView
 
 from .api import Camera, EzvizCloudError
 from .const import DOMAIN
-from .snapshot import PackSplitter, async_ps_to_jpeg, decrypt_packs, keep_video
+from .snapshot import (
+    PackSplitter,
+    async_ps_to_jpeg,
+    decrypt_packs,
+    keep_video,
+    parameter_set_reads,
+)
 
 if TYPE_CHECKING:
     from . import EzvizCloudConfigEntry
@@ -90,6 +96,8 @@ class LiveStream:
         # Called when an open ends without video (each live camera stops HA's stream worker).
         self.no_video_listeners: set[Callable[[], None]] = set()
         self.codec = "hevc"
+        # Code warnings already logged, so each shows once per camera and restart.
+        self._warned: set[str] = set()
         # Which video stream of a stream that carries several is handed on: 1 is the
         # first (0xE0), 2 the second. 0 hands on everything, as the camera sent it.
         self.track = 0
@@ -170,6 +178,7 @@ class LiveStream:
         end: _Item = None
         packs: PackSplitter | None = None
         received = handed = 0
+        checked = False  # whether the code was tried against a parameter set of this open
         loop = asyncio.get_running_loop()
         report_at = loop.time() + _REPORT_EVERY
         try:
@@ -221,6 +230,11 @@ class LiveStream:
                         clear = await self._hass.async_add_executor_job(
                             decrypt_packs, [p for p, _ in kept], code, packs.codec
                         )
+                        if code and not checked:
+                            unused = self._code_unused(kept, clear, packs.codec)
+                            checked = unused is not None
+                            if unused:
+                                code, clear = None, [p for p, _ in kept]
                         for pack, (_, keyframe) in zip(clear, kept, strict=True):
                             self._broadcast((pack, keyframe), track)
                     self._video = self._video or any(key for _, key in batch)
@@ -250,6 +264,51 @@ class LiveStream:
                 end = end or EzvizCloudError("The camera sent no video")
             for queue in self._readers:
                 queue.put_nowait(end)
+
+    def _code_unused(
+        self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str
+    ) -> bool | None:
+        """Try the code against a keyframe; True when the video needs none.
+
+        None when these packs had no parameter set to look at (a track that was
+        filtered out, a group without one): the next ones are tried.
+
+        A camera with video encryption off sends video that reads as it comes, and
+        decrypting it with a saved code turns it into noise: then the code is left
+        out for the rest of this open. A code that doesn't fit is only reported.
+        """
+        for (raw, keyframe), plain in zip(kept, clear, strict=True):
+            if not keyframe or (sent := parameter_set_reads(raw, codec)) is None:
+                continue
+            fits = parameter_set_reads(plain, codec)
+            _LOGGER.debug(
+                "Live stream of %s: first keyframe reads as video as sent: %s, "
+                "after decrypting with the code: %s",
+                self.camera.serial,
+                "yes" if sent else "no",
+                "yes" if fits else "no",
+            )
+            if sent and not fits:
+                self._warn_once(
+                    "%s (%s) sends video that is not encrypted, so the verification code "
+                    "saved for it is not used. Clear its code under Configure > "
+                    "Verification codes to stop this message"
+                )
+                return True
+            if not sent and not fits:
+                self._warn_once(
+                    "The verification code saved for %s (%s) does not decrypt its video, so "
+                    "there is no picture. Check it under Configure > Verification codes: it "
+                    "is the encryption password of this camera in the EZVIZ app, the code on "
+                    "its label unless it was changed"
+                )
+            return False
+        return None
+
+    def _warn_once(self, message: str) -> None:
+        if message not in self._warned:
+            self._warned.add(message)
+            _LOGGER.warning(message, self.camera.name, self.camera.serial)
 
     def _track_of(self, queue: asyncio.Queue[_Item]) -> int:
         wanted = self._readers.get(queue)

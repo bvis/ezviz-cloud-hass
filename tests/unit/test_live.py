@@ -24,7 +24,7 @@ from custom_components.ezviz_cloud.live import (
     find_stream,
 )
 
-from .test_snapshot import IMKH, PACK, _gop, _pes, _psm
+from .test_snapshot import CLEAR_SET, IMKH, NOISE_SET, PACK, _gop, _pes, _psm
 
 CAM = Camera("BK1", 1, "Door", True)
 KEY, FRAME = _gop(b"key"), PACK + _pes(b"p")
@@ -277,6 +277,93 @@ async def test_code_decrypts_and_skips_the_first_group(upstream: _Upstream) -> N
         await frames.aclose()
     assert calls == [("SECRET", "hevc")]
     await stream.async_close()
+
+
+async def _first_frame(stream: LiveStream, upstream: _Upstream, data: bytes) -> bytes:
+    frames = stream.frames()
+    pending = asyncio.ensure_future(anext(frames))
+    await asyncio.sleep(0)
+    upstream.queue.put_nowait(data)
+    try:
+        return await pending
+    finally:
+        await frames.aclose()
+        await stream.async_close()
+
+
+async def test_a_code_on_video_that_is_not_encrypted_is_left_out(
+    upstream: _Upstream, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Decrypting clear video turns it into noise: it is handed on as it came."""
+    caplog.set_level(logging.DEBUG)
+    stream = _stream("SECRET")
+    key, later = _gop(CLEAR_SET), PACK + _pes(b"later")
+
+    def garble(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+        return [p.replace(CLEAR_SET, NOISE_SET).upper() if code else p for p in packs]
+
+    with patch.object(live, "decrypt_packs", garble):
+        frames = stream.frames()
+        pending = asyncio.ensure_future(anext(frames))
+        await asyncio.sleep(0)
+        upstream.queue.put_nowait(IMKH + _gop(b"stale") + key + later + PACK)
+        assert await pending == key
+        # The rest of this open is not decrypted either.
+        assert await anext(frames) == later
+        await frames.aclose()
+        await stream.async_close()
+        assert await _first_frame(stream, upstream, IMKH + _gop(b"stale") + key + PACK) == key
+    assert "as sent: yes, after decrypting with the code: no" in caplog.text
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1  # once, not at every open
+    assert "Door (BK1) sends video that is not encrypted" in warnings[0].getMessage()
+
+
+async def test_the_code_is_tried_on_the_first_keyframe_that_has_a_parameter_set(
+    upstream: _Upstream,
+) -> None:
+    """A keyframe without one (its track was filtered out) doesn't end the check."""
+    stream = _stream("SECRET")
+    bare, key = _gop(b"bare"), _gop(CLEAR_SET)
+
+    def garble(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+        return [p.replace(CLEAR_SET, NOISE_SET) if code else p for p in packs]
+
+    with patch.object(live, "decrypt_packs", garble):
+        frames = stream.frames()
+        pending = asyncio.ensure_future(anext(frames))
+        await asyncio.sleep(0)
+        upstream.queue.put_nowait(IMKH + _gop(b"stale") + bare + key + PACK)
+        assert await pending == bare
+        assert await anext(frames) == key
+        await frames.aclose()
+    await stream.async_close()
+
+
+async def test_a_code_that_does_not_fit_is_reported(
+    upstream: _Upstream, caplog: pytest.LogCaptureFixture
+) -> None:
+    stream = _stream("WRONG")
+    key = _gop(NOISE_SET)
+    with patch.object(live, "decrypt_packs", lambda packs, code, codec: packs):
+        assert await _first_frame(stream, upstream, IMKH + _gop(b"stale") + key + PACK) == key
+    assert "saved for Door (BK1) does not decrypt its video" in caplog.text
+
+
+async def test_a_code_that_fits_says_nothing(
+    upstream: _Upstream, caplog: pytest.LogCaptureFixture
+) -> None:
+    stream = _stream("RIGHT")
+    key = _gop(NOISE_SET)
+
+    def decrypt(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+        return [p.replace(NOISE_SET, CLEAR_SET) for p in packs]
+
+    with patch.object(live, "decrypt_packs", decrypt):
+        assert await _first_frame(stream, upstream, IMKH + _gop(b"stale") + key + PACK) == _gop(
+            CLEAR_SET
+        )
+    assert not [r for r in caplog.records if r.levelno == logging.WARNING]
 
 
 async def test_a_reader_that_falls_behind_is_dropped(
