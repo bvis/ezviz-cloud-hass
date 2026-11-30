@@ -39,6 +39,10 @@ Any camera the EZVIZ Open Platform can play should work. Tested so far:
 | HP2 (`CS-HP2-R100-6E2WB-GR`) | Battery smart peephole, no RTSP, H.265 | Live view (card and live camera), recordings, *Capture photo* and *Record clip* work, wakes from sleep, encryption on |
 | CP2 | Smart peephole | Live view in the card works ([#25](https://github.com/bvis/ezviz-cloud-hass/issues/25)) |
 | CP4 (`CS-CP4`, 2WPFBS, 2MP) | Smart peephole | Live view in the card works ([#26](https://github.com/bvis/ezviz-cloud-hass/issues/26)) |
+| CPD5 | Doorbell | Loads and live view works ([#50](https://github.com/bvis/ezviz-cloud-hass/issues/50)) |
+| EB8 4G (`CS-EB8-R100-1K3FL4GA`) | Battery 4G camera, H.265 | *Capture photo* works on the first try, also in power save mode ([#53](https://github.com/bvis/ezviz-cloud-hass/issues/53)) |
+| HB90 | Battery camera with two lenses | Both lenses live at once with *Video track* 1 and *Live, other lens* ([#37](https://github.com/bvis/ezviz-cloud-hass/issues/37)) |
+| H6C, H8c | Cameras | Live camera works ([#37](https://github.com/bvis/ezviz-cloud-hass/issues/37)) |
 
 If you try another model, please open an issue with the result, good or bad, so this table can grow.
 
