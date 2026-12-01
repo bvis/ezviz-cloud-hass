@@ -62,6 +62,12 @@ _PHOTO_SECONDS = 1
 _PHOTO_BYTES = 700_000
 # While a stream is open, the debug log says this often what it has carried.
 _REPORT_EVERY = 10
+# MPEG-TS for other apps: while a stream opens again, a null packet goes out this often.
+_TS_PACKET = 188
+_NULL_PACKET = b"\x47\x1f\xff\x10" + b"\xff" * 184
+_KEEPALIVE = 1
+# Between tries to open a stream again; a camera that just failed cools down anyway.
+_REOPEN_DELAY = 5
 
 type _Item = tuple[bytes, bool] | Exception | None
 
@@ -369,6 +375,10 @@ class LiveStreamView(HomeAssistantView):
     Neither can send Home Assistant credentials, so the stream's random token in
     the query guards it: as ``auth`` from the live camera, as ``token`` in the
     addresses given to other apps. The video is copied, not re-encoded.
+
+    EZVIZ stops sending every few minutes. While the reader stays connected the
+    view opens the stream again, keeps the timestamps going and sends null
+    packets in the gap, so players freeze for a moment instead of dropping it.
     """
 
     url = f"/api/{DOMAIN}/live/{{serial}}"
@@ -383,11 +393,13 @@ class LiveStreamView(HomeAssistantView):
         if stream is None or not hmac.compare_digest(given.encode(), stream.token.encode()):
             raise web.HTTPNotFound
         track = OTHER_TRACK if request.query.get("lens") == "other" else None
-        async with contextlib.aclosing(stream.frames(track)) as frames:
-            try:
-                first = await anext(frames)
-            except (EzvizCloudError, StopAsyncIteration) as err:
-                raise web.HTTPServiceUnavailable from err
+        frames = stream.frames(track)
+        try:
+            # A generator that raised is already closed.
+            first = await anext(frames)
+        except (EzvizCloudError, StopAsyncIteration) as err:
+            raise web.HTTPServiceUnavailable from err
+        try:
             proc = await asyncio.create_subprocess_exec(
                 ffmpeg_binary(hass),
                 *("-hide_banner", "-loglevel", "error", "-fflags", "+genpts"),
@@ -399,51 +411,96 @@ class LiveStreamView(HomeAssistantView):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
-            assert proc.stdin is not None
-            assert proc.stdout is not None
-            assert proc.stderr is not None
-            stdin, stderr = proc.stdin, proc.stderr
+        except BaseException:
+            await frames.aclose()
+            raise
+        assert proc.stdin is not None
+        assert proc.stdout is not None
+        assert proc.stderr is not None
+        stdin, stdout, stderr = proc.stdin, proc.stdout, proc.stderr
 
-            async def _complaints() -> None:
-                # What ffmpeg could not read is the only clue when a stream shows nothing.
-                while line := await stderr.readline():
-                    _LOGGER.debug(
-                        "Live stream of %s: ffmpeg: %s",
-                        serial,
-                        line.decode(errors="replace").strip(),
-                    )
+        async def _complaints() -> None:
+            # What ffmpeg could not read is the only clue when a stream shows nothing.
+            while line := await stderr.readline():
+                _LOGGER.debug(
+                    "Live stream of %s: ffmpeg: %s",
+                    serial,
+                    line.decode(errors="replace").strip(),
+                )
 
-            complaints = asyncio.create_task(_complaints())
+        complaints = asyncio.create_task(_complaints())
 
-            async def _feed() -> None:
+        async def _reopen() -> tuple[AsyncGenerator[bytes], bytes] | None:
+            # EZVIZ stops sending every few minutes. The reader is still here, so
+            # open the stream again rather than end it: go2rtc and the stream worker
+            # would wait minutes before asking again. Ends when the entry unloads.
+            while find_stream(hass, serial) is stream:
+                _LOGGER.debug("Live stream of %s: opening it again for a reader", serial)
+                again = stream.frames(track)
                 try:
-                    stdin.write(first)
-                    async for data in frames:
-                        stdin.write(data)
-                        await stdin.drain()
-                except (EzvizCloudError, ConnectionError) as err:
-                    _LOGGER.debug("Live stream of %s ended: %s", serial, err)
-                finally:
-                    with contextlib.suppress(OSError):
-                        stdin.close()
+                    return again, await anext(again)
+                except (EzvizCloudError, StopAsyncIteration) as err:
+                    _LOGGER.debug("Live stream of %s did not open again: %s", serial, err)
+                await asyncio.sleep(_REOPEN_DELAY)
+            return None
 
-            feeder = asyncio.create_task(_feed())
-            response = web.StreamResponse()
-            response.content_type = "video/mp2t"
+        async def _feed() -> None:
+            source: AsyncGenerator[bytes] | None = frames
+            data = first
             try:
-                await response.prepare(request)
-                while chunk := await proc.stdout.read(65536):
-                    await response.write(chunk)
-            except ConnectionError:
-                pass  # the reader left
+                while source is not None:
+                    # One ffmpeg for every open: the timestamps of the next open
+                    # carry on from the last ones instead of starting over.
+                    stdin.write(data)
+                    async with contextlib.aclosing(source):
+                        try:
+                            async for data in source:
+                                stdin.write(data)
+                                await stdin.drain()
+                        except EzvizCloudError as err:
+                            _LOGGER.debug("Live stream of %s stopped: %s", serial, err)
+                    source, data = await _reopen() or (None, b"")
+            except ConnectionError as err:
+                _LOGGER.debug("Live stream of %s ended: %s", serial, err)
             finally:
-                feeder.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await feeder
-                if proc.returncode is None:
-                    proc.kill()
-                await proc.wait()
-                await complaints
+                with contextlib.suppress(OSError):
+                    stdin.close()
+
+        feeder = asyncio.create_task(_feed())
+        response = web.StreamResponse()
+        response.content_type = "video/mp2t"
+        try:
+            await response.prepare(request)
+            pending = b""
+            while True:
+                try:
+                    chunk = await asyncio.wait_for(stdout.read(65536), _KEEPALIVE)
+                except TimeoutError:
+                    # Nothing to show while the stream opens again: a null packet
+                    # keeps go2rtc and the stream worker from dropping a quiet source.
+                    if not pending:
+                        await response.write(_NULL_PACKET)
+                    continue
+                if not chunk:
+                    break
+                # Only whole packets, so a null packet never lands inside one.
+                pending += chunk
+                whole = len(pending) - len(pending) % _TS_PACKET
+                if whole:
+                    await response.write(pending[:whole])
+                    pending = pending[whole:]
+        except ConnectionError:
+            pass  # the reader left
+        finally:
+            feeder.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await feeder
+            # A feeder cancelled before it ran never closed the first open.
+            await frames.aclose()
+            if proc.returncode is None:
+                proc.kill()
+            await proc.wait()
+            await complaints
         return response
 
 
