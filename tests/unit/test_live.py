@@ -181,6 +181,18 @@ async def test_failed_open_reaches_readers_and_starts_a_cooldown(upstream: _Upst
     listener.assert_called_once_with()
 
 
+async def test_a_failed_open_again_after_a_cut_leaves_the_workers(upstream: _Upstream) -> None:
+    # The reader that had video is still connected, and so is the stream worker
+    # reading it: only the cooldown applies.
+    stream = _stream()
+    upstream.queue.put_nowait(EzvizCloudError("5405"))
+    stream.no_video_listeners.add(listener := MagicMock())
+    with pytest.raises(EzvizCloudError, match="5405"):
+        await anext(stream.frames(again=True))
+    assert stream._cooldown_until > 0
+    listener.assert_not_called()
+
+
 async def test_stream_without_video_also_cools_down(upstream: _Upstream) -> None:
     stream = _stream()
     upstream.queue.put_nowait(IMKH)
@@ -576,7 +588,7 @@ async def _serve(  # type: ignore[no-untyped-def]
 async def test_view_remuxes_the_stream_to_mpegts(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, logger=live.__name__)
 
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         yield TS_A
         yield TS_B
 
@@ -593,7 +605,7 @@ async def test_view_remuxes_the_stream_to_mpegts(caplog: pytest.LogCaptureFixtur
 
 
 async def test_view_writes_whole_packets_only() -> None:
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         yield TS_A + TS_B[:50]
         yield TS_B[50:]
 
@@ -635,7 +647,7 @@ async def test_view_hides_unknown_cameras_and_bad_tokens(found: bool, token: str
 async def test_view_takes_the_token_as_auth_too() -> None:
     # The live camera hands Home Assistant an address with `auth`, which its stream
     # log lines redact; addresses given to other apps carry `token`.
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         yield TS_A
 
     stream = MagicMock(token="tok", frames=frames)
@@ -646,7 +658,7 @@ async def test_view_takes_the_token_as_auth_too() -> None:
 
 
 async def test_view_answers_503_when_the_camera_does_not_stream() -> None:
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         raise EzvizCloudError("asleep")
         yield b""  # pragma: no cover
 
@@ -657,7 +669,7 @@ async def test_view_answers_503_when_the_camera_does_not_stream() -> None:
 async def test_view_closes_the_stream_when_ffmpeg_does_not_start() -> None:
     closed = []
 
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         try:
             yield TS_A
             yield TS_B  # pragma: no cover
@@ -683,7 +695,8 @@ async def test_view_opens_the_stream_again_after_a_cut(
     monkeypatch.setattr(live, "_REOPEN_DELAY", 0)
     opens: list[int] = []
 
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, *, again: bool = False) -> AsyncIterator[bytes]:
+        assert again == bool(opens)
         opens.append(len(opens))
         if len(opens) == 1:
             yield TS_A
@@ -708,7 +721,7 @@ async def test_view_sends_null_packets_while_nothing_arrives(
     monkeypatch.setattr(live, "_KEEPALIVE", 0.01)
     closed = []
 
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         try:
             yield TS_A
             await asyncio.Event().wait()
@@ -730,7 +743,7 @@ async def test_view_sends_null_packets_while_nothing_arrives(
 
 
 async def test_view_stops_when_the_reader_leaves() -> None:
-    async def endless(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def endless(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         while True:
             yield TS_A
             await asyncio.sleep(0)
@@ -745,7 +758,7 @@ async def test_view_stops_when_the_reader_leaves() -> None:
 
 
 async def test_view_stops_when_ffmpeg_goes_away() -> None:
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         yield TS_A
         yield TS_B
 

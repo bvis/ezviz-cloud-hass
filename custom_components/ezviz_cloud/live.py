@@ -99,6 +99,9 @@ class LiveStream:
         self._cooldown_until = 0.0
         # Whether the current open has handed a keyframe to its readers.
         self._video = False
+        # Whether the current open is a reader opening it again after a cut: then
+        # an open without video leaves the stream worker reading it in place.
+        self._again = False
         # Called when an open ends without video (each live camera stops HA's stream worker).
         self.no_video_listeners: set[Callable[[], None]] = set()
         self.codec = "hevc"
@@ -115,12 +118,15 @@ class LiveStream:
         """Whether the stream is open (or opening)."""
         return self._task is not None
 
-    async def frames(self, track: int | None = None) -> AsyncGenerator[bytes]:
+    async def frames(
+        self, track: int | None = None, *, again: bool = False
+    ) -> AsyncGenerator[bytes]:
         """Decrypted MPEG-PS from the next keyframe on, for as long as it is read.
 
         With ``OTHER_TRACK`` the reader gets the video track the ``track`` setting
         doesn't show (the other lens camera); without it, the one it shows. Use it with ``contextlib.aclosing``
-        so leaving early releases the stream.
+        so leaving early releases the stream. ``again`` says the reader is opening
+        it again after a cut, so an open without video doesn't stop its worker.
         """
         loop = asyncio.get_running_loop()
         if loop.time() < self._cooldown_until:
@@ -131,6 +137,7 @@ class LiveStream:
             self._linger.cancel()
             self._linger = None
         if self._task is None:
+            self._again = again
             self._task = self._hass.async_create_background_task(
                 self._run(), f"{DOMAIN} live {self.camera.serial}"
             )
@@ -159,8 +166,10 @@ class LiveStream:
                 self._no_video()
             self._task.cancel()
 
-    def _no_video(self) -> None:
+    def _no_video(self, stop_workers: bool = True) -> None:
         self._cooldown_until = asyncio.get_running_loop().time() + COOLDOWN
+        if not stop_workers:
+            return  # a reader that had video is still opening it again
         for listener in list(self.no_video_listeners):
             listener()
 
@@ -266,7 +275,7 @@ class LiveStream:
                 )
             self._task = None
             if not self._video and not closed:
-                self._no_video()
+                self._no_video(stop_workers=not self._again)
                 end = end or EzvizCloudError("The camera sent no video")
             for queue in self._readers:
                 queue.put_nowait(end)
@@ -436,9 +445,9 @@ class LiveStreamView(HomeAssistantView):
             # would wait minutes before asking again. Ends when the entry unloads.
             while find_stream(hass, serial) is stream:
                 _LOGGER.debug("Live stream of %s: opening it again for a reader", serial)
-                again = stream.frames(track)
+                reopened = stream.frames(track, again=True)
                 try:
-                    return again, await anext(again)
+                    return reopened, await anext(reopened)
                 except (EzvizCloudError, StopAsyncIteration) as err:
                     _LOGGER.debug("Live stream of %s did not open again: %s", serial, err)
                 await asyncio.sleep(_REOPEN_DELAY)
