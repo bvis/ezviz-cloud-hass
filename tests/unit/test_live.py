@@ -181,6 +181,18 @@ async def test_failed_open_reaches_readers_and_starts_a_cooldown(upstream: _Upst
     listener.assert_called_once_with()
 
 
+async def test_a_failed_open_again_after_a_cut_leaves_the_workers(upstream: _Upstream) -> None:
+    # The reader that had video is still connected, and so is the stream worker
+    # reading it: only the cooldown applies.
+    stream = _stream()
+    upstream.queue.put_nowait(EzvizCloudError("5405"))
+    stream.no_video_listeners.add(listener := MagicMock())
+    with pytest.raises(EzvizCloudError, match="5405"):
+        await anext(stream.frames(again=True))
+    assert stream._cooldown_until > 0
+    listener.assert_not_called()
+
+
 async def test_stream_without_video_also_cools_down(upstream: _Upstream) -> None:
     stream = _stream()
     upstream.queue.put_nowait(IMKH)
@@ -489,10 +501,15 @@ def test_find_stream_looks_in_loaded_entries() -> None:
     hass.config_entries.async_loaded_entries.assert_called_with("ezviz_cloud")
 
 
-class _Proc:
-    """A fake ffmpeg: echoes stdin to stdout, prefixed, until stdin closes."""
+# Two MPEG-TS packets, as ffmpeg writes them.
+TS_A = b"\x47" + b"a" * 187
+TS_B = b"\x47" + b"b" * 187
 
-    def __init__(self) -> None:
+
+class _Proc:
+    """A fake ffmpeg: echoes stdin to stdout, ``split`` bytes at a time, until stdin closes."""
+
+    def __init__(self, split: int = 0) -> None:
         self.returncode: int | None = None
         self.stdin_data = bytearray()
         self._out: asyncio.Queue[bytes] = asyncio.Queue()
@@ -502,7 +519,10 @@ class _Proc:
         class _Stdin:
             def write(self, data: bytes) -> None:
                 proc.stdin_data += data
-                proc._out.put_nowait(b"ts:" + data)
+                if split:
+                    proc._out.put_nowait(data[:split])
+                    data = data[split:]
+                proc._out.put_nowait(data)
 
             async def drain(self) -> None:
                 return None
@@ -542,15 +562,21 @@ def _request(hass: MagicMock, token: str, param: str = "token") -> MagicMock:
 
 
 async def _serve(  # type: ignore[no-untyped-def]
-    stream: object, token: str, proc: _Proc | None = None, param: str = "token"
+    stream: object,
+    token: str,
+    proc: _Proc | None = None,
+    param: str = "token",
+    found: int = 1,
+    write=None,
 ):
+    """Serve the view; the stream stays findable for ``found`` lookups (the first is the token check)."""
     hass = MagicMock()
     written: list[bytes] = []
     response = MagicMock()
     response.prepare = AsyncMock()
-    response.write = AsyncMock(side_effect=written.append)
+    response.write = AsyncMock(side_effect=write or written.append)
     with (
-        patch.object(live, "find_stream", return_value=stream),
+        patch.object(live, "find_stream", side_effect=[stream] * found + [None] * 10),
         patch.object(live, "ffmpeg_binary", return_value="/ffmpeg"),
         patch.object(live.web, "StreamResponse", return_value=response),
         patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc or _Proc())) as spawn,
@@ -562,20 +588,29 @@ async def _serve(  # type: ignore[no-untyped-def]
 async def test_view_remuxes_the_stream_to_mpegts(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG, logger=live.__name__)
 
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
-        yield b"key"
-        yield b"next"
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
+        yield TS_A
+        yield TS_B
 
     stream = MagicMock(token="tok", frames=frames)
     proc = _Proc()
     _, written, spawn = await _serve(stream, "tok", proc)
-    assert written == [b"ts:key", b"ts:next"]
+    assert written == [TS_A, TS_B]
     args = spawn.await_args.args
     assert args[0] == "/ffmpeg"
     assert args[args.index("-c") + 1] == "copy"
     assert args[-2:] == ("mpegts", "pipe:1")
     assert proc.killed
     assert "Live stream of BK1: ffmpeg: pipe:0: Invalid data" in caplog.text
+
+
+async def test_view_writes_whole_packets_only() -> None:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
+        yield TS_A + TS_B[:50]
+        yield TS_B[50:]
+
+    _, written, _ = await _serve(MagicMock(token="tok", frames=frames), "tok", _Proc(split=100))
+    assert written == [TS_A, TS_B]
 
 
 @pytest.mark.parametrize(
@@ -586,14 +621,14 @@ async def test_view_hands_the_reader_the_track_it_asks_for(query: str, track: in
 
     async def frames(wanted: int | None = None) -> AsyncIterator[bytes]:
         asked.append(wanted)
-        yield b"key"
+        yield TS_A
 
     stream = MagicMock(token="tok", frames=frames)
     request = _request(MagicMock(), "tok")
     request.query = {"token": "tok", "lens": query}
     response = MagicMock(prepare=AsyncMock(), write=AsyncMock())
     with (
-        patch.object(live, "find_stream", return_value=stream),
+        patch.object(live, "find_stream", side_effect=[stream, None]),
         patch.object(live, "ffmpeg_binary", return_value="/ffmpeg"),
         patch.object(live.web, "StreamResponse", return_value=response),
         patch("asyncio.create_subprocess_exec", AsyncMock(return_value=_Proc())),
@@ -612,18 +647,18 @@ async def test_view_hides_unknown_cameras_and_bad_tokens(found: bool, token: str
 async def test_view_takes_the_token_as_auth_too() -> None:
     # The live camera hands Home Assistant an address with `auth`, which its stream
     # log lines redact; addresses given to other apps carry `token`.
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
-        yield b"key"
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
+        yield TS_A
 
     stream = MagicMock(token="tok", frames=frames)
     _, written, _ = await _serve(stream, "tok", param="auth")
-    assert written == [b"ts:key"]
+    assert written == [TS_A]
     with pytest.raises(web.HTTPNotFound):
         await _serve(stream, "wrong", param="auth")
 
 
 async def test_view_answers_503_when_the_camera_does_not_stream() -> None:
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         raise EzvizCloudError("asleep")
         yield b""  # pragma: no cover
 
@@ -631,30 +666,108 @@ async def test_view_answers_503_when_the_camera_does_not_stream() -> None:
         await _serve(MagicMock(token="tok", frames=frames), "tok")
 
 
-async def test_view_stops_when_the_stream_fails_midway_or_the_reader_leaves() -> None:
-    async def frames(_track: int | None = None) -> AsyncIterator[bytes]:
-        yield b"key"
-        raise EzvizCloudError("dropped")
+async def test_view_closes_the_stream_when_ffmpeg_does_not_start() -> None:
+    closed = []
 
-    _, written, _ = await _serve(MagicMock(token="tok", frames=frames), "tok")
-    assert written == [b"ts:key"]
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
+        try:
+            yield TS_A
+            yield TS_B  # pragma: no cover
+        finally:
+            closed.append(True)
 
-    async def endless(_track: int | None = None) -> AsyncIterator[bytes]:
+    with (
+        patch.object(live, "find_stream", return_value=MagicMock(token="tok", frames=frames)),
+        patch.object(live, "ffmpeg_binary", return_value="/ffmpeg"),
+        patch("asyncio.create_subprocess_exec", AsyncMock(side_effect=OSError("no ffmpeg"))),
+        pytest.raises(OSError, match="no ffmpeg"),
+    ):
+        await LiveStreamView().get(_request(MagicMock(), "tok"), "BK1")
+    assert closed == [True]
+
+
+async def test_view_opens_the_stream_again_after_a_cut(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # EZVIZ stops sending; the reader is still there, so one ffmpeg keeps going on
+    # the next open (a failed one is tried again) until the entry unloads.
+    caplog.set_level(logging.DEBUG, logger=live.__name__)
+    monkeypatch.setattr(live, "_REOPEN_DELAY", 0)
+    opens: list[int] = []
+
+    async def frames(_track: int | None = None, *, again: bool = False) -> AsyncIterator[bytes]:
+        assert again == bool(opens)
+        opens.append(len(opens))
+        if len(opens) == 1:
+            yield TS_A
+            raise EzvizCloudError("timed out waiting for VTM stream data")
+        if len(opens) == 2:
+            raise EzvizCloudCooldownError("cooling down")
+        yield TS_B
+
+    proc = _Proc()
+    _, written, spawn = await _serve(MagicMock(token="tok", frames=frames), "tok", proc, found=3)
+    assert written == [TS_A, TS_B]
+    assert len(opens) == 3
+    assert spawn.await_count == 1
+    assert bytes(proc.stdin_data) == TS_A + TS_B
+    assert "stopped: timed out waiting for VTM stream data" in caplog.text
+    assert "did not open again: cooling down" in caplog.text
+
+
+async def test_view_sends_null_packets_while_nothing_arrives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live, "_KEEPALIVE", 0.01)
+    closed = []
+
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
+        try:
+            yield TS_A
+            await asyncio.Event().wait()
+            yield TS_B  # pragma: no cover
+        finally:
+            closed.append(True)
+
+    written: list[bytes] = []
+
+    def write(data: bytes) -> None:
+        written.append(data)
+        if written.count(live._NULL_PACKET) == 2:
+            raise ConnectionResetError
+
+    await _serve(MagicMock(token="tok", frames=frames), "tok", write=write)
+    assert written == [TS_A, live._NULL_PACKET, live._NULL_PACKET]
+    assert len(live._NULL_PACKET) == 188
+    assert closed == [True]
+
+
+async def test_view_stops_when_the_reader_leaves() -> None:
+    async def endless(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
         while True:
-            yield b"f"
+            yield TS_A
             await asyncio.sleep(0)
 
-    hass = MagicMock()
-    response = MagicMock()
-    response.prepare = AsyncMock()
-    response.write = AsyncMock(side_effect=ConnectionResetError)
     proc = _Proc()
     proc.returncode = 0
-    with (
-        patch.object(live, "find_stream", return_value=MagicMock(token="tok", frames=endless)),
-        patch.object(live, "ffmpeg_binary", return_value="/ffmpeg"),
-        patch.object(live.web, "StreamResponse", return_value=response),
-        patch("asyncio.create_subprocess_exec", AsyncMock(return_value=proc)),
-    ):
-        assert await LiveStreamView().get(_request(hass, "tok"), "BK1") is response
+    result, _, _ = await _serve(
+        MagicMock(token="tok", frames=endless), "tok", proc, write=ConnectionResetError
+    )
+    assert result is not None
     assert not proc.killed  # it had already exited
+
+
+async def test_view_stops_when_ffmpeg_goes_away() -> None:
+    async def frames(_track: int | None = None, **_kw: bool) -> AsyncIterator[bytes]:
+        yield TS_A
+        yield TS_B
+
+    proc = _Proc()
+
+    def broken(_data: bytes) -> None:
+        proc._out.put_nowait(b"")
+        raise BrokenPipeError
+
+    proc.stdin.write = broken  # type: ignore[method-assign]
+    _, written, _ = await _serve(MagicMock(token="tok", frames=frames), "tok", proc)
+    assert written == []

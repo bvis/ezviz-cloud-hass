@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.1] - unreleased
+
+**No rush:** the live camera keeps playing through the regular EZVIZ cuts. Install it whenever it suits you.
+
+### Fixed
+- **Live video froze every few minutes and took minutes to come back (#46).** EZVIZ stops sending a live stream every few minutes. The *Live* camera then ended its feed, and the player waited, sometimes for minutes, before asking again. Now the stream opens again by itself while someone is watching: the picture freezes for about half a minute and carries on. The stream address for other apps (Frigate, VLC) behaves the same. Found and worked out by @magicmulder on an EP4. **Requests to EZVIZ:** none extra: one open per cut, as before. An open that fails is tried again at most once a minute while the viewer stays.
+
 ## [0.15.0] - 2026-11-30
 
 **No rush:** a second live camera for cameras with two lenses, and live video for cameras such as the EP4. Install it whenever it suits you.
