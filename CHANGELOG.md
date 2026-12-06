@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **No rush:** the live camera keeps playing through the regular EZVIZ cuts. Install it whenever it suits you.
 
+### Added
+- **Marketplace filters.** The integration now says it connects through the cloud and lists its categories (cameras, doorbells), so it shows up when you filter the Marketplace by them.
+
 ### Fixed
 - **Live video froze every few minutes and took minutes to come back (#46).** EZVIZ stops sending a live stream every few minutes. The *Live* camera then ended its feed, and the player waited, sometimes for minutes, before asking again. Now the stream opens again by itself while someone is watching: the picture freezes for about half a minute and carries on. The stream address for other apps (Frigate, VLC) behaves the same. Found and worked out by @magicmulder on an EP4. **Requests to EZVIZ:** none extra: one open per cut, as before. An open that fails is tried again at most once a minute while the viewer stays.
 
