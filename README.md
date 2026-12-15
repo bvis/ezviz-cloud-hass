@@ -113,6 +113,8 @@ On this account the card can't play in the browser, because there is no token th
 
 On the integration, press **Configure** → **Verification codes**, pick a camera from the list and type its verification code. Repeat for each camera with encryption on. Cameras that already have a code are marked ✓; saving an empty code removes it.
 
+If you changed the video encryption password in the EZVIZ app, type that password instead of the label code. Upper and lower case matter there.
+
 Saving checks the code against the camera's video, which wakes it and takes up to 20 seconds. A code that doesn't decrypt the video is refused. If the camera doesn't answer, or is streaming right then, the code is saved without the check.
 
 The code is kept in Home Assistant's integration settings, not in the dashboard. It still reaches the browser when a stream starts, because the video is decrypted there.

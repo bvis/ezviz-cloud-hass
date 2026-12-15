@@ -233,6 +233,12 @@ async def test_options_stores_code_uppercased() -> None:
     assert result["data"] == {"codes": {"BK1": "OLDOLD", "BK2": "ABCDEF"}}
 
 
+async def test_options_keeps_the_case_of_an_encryption_password() -> None:
+    result = await _options_flow().async_step_codes({"serial": "BK2", "code": " Abcdef12 "})
+    assert result["type"] == "create_entry"
+    assert result["data"]["codes"]["BK2"] == "Abcdef12"
+
+
 def _check(flow: EzvizCloudOptionsFlow, grab: AsyncMock, active: bool = False):  # type: ignore[no-untyped-def]
     """Give BK1 an idle (or busy) stream and patch the keyframe grab."""
     flow.config_entry.runtime_data.streams = {"BK1": MagicMock(active=active)}

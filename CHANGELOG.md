@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **A video encryption password with lower-case letters was refused.** The EZVIZ app lets you replace the label code with a password of 8 to 16 characters, upper and lower case. The *Verification codes* form turned it into capitals, so it never decrypted the video. Label codes can still be typed in lower case. **Requests to EZVIZ:** none changed.
+
 ## [0.15.1] - 2026-12-13
 
 **No rush:** the live camera keeps playing through the regular EZVIZ cuts. Install it whenever it suits you.
