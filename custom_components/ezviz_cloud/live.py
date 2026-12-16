@@ -231,7 +231,7 @@ class LiveStream:
                             packs.codec,
                             packs.summary(),
                         )
-                        if not packs.groups:
+                        if not (handed or batch):
                             _LOGGER.debug(
                                 "Live stream of %s: no frame yet, %s",
                                 self.camera.serial,

@@ -230,6 +230,18 @@ async def test_report_shows_what_waits_while_no_frame_came(
         await pending
     assert "no frame yet" in caplog.text
     assert "bytes waiting, stream ids [ba bc]" in caplog.text
+    # With a code the first group is dropped, so one group is still no frame.
+    caplog.clear()
+    stream = _stream("ABCDEF")
+    frames = stream.frames()
+    pending = asyncio.ensure_future(anext(frames))
+    await asyncio.sleep(0)
+    upstream.queue.put_nowait(KEY + PACK)
+    upstream.queue.put_nowait(None)
+    with pytest.raises(EzvizCloudError):
+        await pending
+    assert "1 groups" in caplog.text
+    assert "no frame yet" in caplog.text
 
 
 async def test_close_stops_the_stream_without_a_cooldown(upstream: _Upstream) -> None:
