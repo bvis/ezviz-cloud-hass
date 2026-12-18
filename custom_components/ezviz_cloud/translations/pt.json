@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Códigos de verificação",
-        "description": "Escolha uma câmara e escreva o código de verificação da etiqueta (seis letras maiúsculas). O cartão usa-o, por isso o código não tem de estar no painel. As câmaras marcadas com ✓ já têm um; deixe o código vazio para o remover. Ao guardar, o código é verificado com o vídeo da câmara.",
+        "description": "Escolha uma câmara e escreva o código de verificação: as seis letras maiúsculas da etiqueta, ou a palavra-passe de encriptação se a alterou na app EZVIZ. O cartão usa-o, por isso o código não tem de estar no painel. As câmaras marcadas com ✓ já têm um; deixe o código vazio para o remover. Ao guardar, o código é verificado com o vídeo da câmara.",
         "data": {
           "serial": "Câmara",
           "code": "Código de verificação"
         },
         "data_description": {
           "serial": "As câmaras desta conta EZVIZ.",
-          "code": "Seis letras maiúsculas na etiqueta da câmara. Deixe vazio para remover o código guardado."
+          "code": "Seis letras maiúsculas na etiqueta da câmara, ou a palavra-passe de encriptação definida na app EZVIZ, escrita exatamente (maiúsculas e minúsculas contam). Deixe vazio para remover o código guardado."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "O vídeo da câmara não se decifra com este código. Confirma-o na etiqueta da câmara."
+      "invalid_code": "O vídeo da câmara não se decifra com este código. Confirma-o na etiqueta da câmara, ou usa a palavra-passe de encriptação se a alteraste na app EZVIZ."
     },
     "abort": {
       "not_loaded": "A integração não está carregada. Corrija primeiro a conta e tente novamente.",
