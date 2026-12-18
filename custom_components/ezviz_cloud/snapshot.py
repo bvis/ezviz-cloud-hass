@@ -182,6 +182,11 @@ class PackSplitter:
         )
         return f"{self._rtp.summary()}; {text}" if self._rtp is not None else text
 
+    def pending(self) -> str:
+        """What is waiting unparsed, for the debug log when no pack completes."""
+        ids = " ".join(f"{sid:02x}" for sid in sorted(self.stream_ids))
+        return f"{len(self._buf)} bytes waiting, stream ids [{ids}], start {bytes(self._buf[:64]).hex()}"
+
     def _count(self, pack: bytes) -> None:
         for sid, start, end in _packets(pack):
             entry = self.stats.setdefault(sid, [0, 0])

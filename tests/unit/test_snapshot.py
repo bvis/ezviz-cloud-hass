@@ -72,6 +72,17 @@ def test_splitter_keeps_everything_without_skip_and_reads_the_codec() -> None:
     assert splitter.codec == "h264"
 
 
+def test_splitter_pending_shows_what_waits_unparsed() -> None:
+    splitter = PackSplitter(skip_first_group=False)
+    splitter.feed(PACK + _psm() + b"\x00\x00\x01\xe0\xff\xffstuck")
+    assert splitter.groups == 0
+    text = splitter.pending()
+    assert text.startswith(
+        f"{len(PACK) + len(_psm()) + 11} bytes waiting, stream ids [ba bc e0], start "
+    )
+    assert PACK.hex() in text
+
+
 @pytest.mark.parametrize(("stream_type", "codec"), [(0x1B, "h264"), (0x24, "hevc"), (0x99, "hevc")])
 def test_splitter_reads_the_codec_past_other_streams(stream_type: int, codec: str) -> None:
     audio = b"\x0f\xc0\x00\x02ab"  # an audio entry with 2 bytes of descriptors, listed first

@@ -231,6 +231,12 @@ class LiveStream:
                             packs.codec,
                             packs.summary(),
                         )
+                        if not (handed or batch):
+                            _LOGGER.debug(
+                                "Live stream of %s: no frame yet, %s",
+                                self.camera.serial,
+                                packs.pending(),
+                            )
                     if not batch:
                         continue
                     handed += len(batch)
