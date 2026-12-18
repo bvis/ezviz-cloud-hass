@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Codis de verificació",
-        "description": "Tria una càmera i escriu el codi de verificació de la seva etiqueta (sis lletres majúscules). La targeta el fa servir i així el codi no ha de ser al tauler. Les càmeres marcades amb ✓ ja en tenen un; deixa el codi buit per treure'l. En desar, el codi es comprova amb el vídeo de la càmera.",
+        "description": "Tria una càmera i escriu el seu codi de verificació: les sis lletres majúscules de l'etiqueta, o la contrasenya de xifratge si l'has canviat a l'app d'EZVIZ. La targeta el fa servir i així el codi no ha de ser al tauler. Les càmeres marcades amb ✓ ja en tenen un; deixa el codi buit per treure'l. En desar, el codi es comprova amb el vídeo de la càmera.",
         "data": {
           "serial": "Càmera",
           "code": "Codi de verificació"
         },
         "data_description": {
           "serial": "Les càmeres d'aquest compte EZVIZ.",
-          "code": "Sis lletres majúscules de l'etiqueta de la càmera. Deixa-ho buit per esborrar el codi desat."
+          "code": "Sis lletres majúscules de l'etiqueta de la càmera, o la contrasenya de xifratge que has posat a l'app d'EZVIZ, escrita exactament (majúscules i minúscules compten). Deixa-ho buit per esborrar el codi desat."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "El vídeo de la càmera no es desxifra amb aquest codi. Revisa'l a l'etiqueta de la càmera."
+      "invalid_code": "El vídeo de la càmera no es desxifra amb aquest codi. Revisa'l a l'etiqueta de la càmera, o fes servir la contrasenya de xifratge si l'has canviat a l'app d'EZVIZ."
     },
     "abort": {
       "not_loaded": "La integració no està carregada. Arregla primer el compte i torna-ho a provar.",

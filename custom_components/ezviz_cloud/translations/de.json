@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Verifizierungscodes",
-        "description": "Wähle eine Kamera und gib den Verifizierungscode von ihrem Etikett ein (sechs Großbuchstaben). Die Karte verwendet ihn, damit der Code nicht im Dashboard stehen muss. Mit ✓ markierte Kameras haben bereits einen; lass das Feld leer, um ihn zu entfernen. Beim Speichern wird der Code mit dem Video der Kamera geprüft.",
+        "description": "Wähle eine Kamera und gib ihren Verifizierungscode ein: die sechs Großbuchstaben vom Etikett oder das Verschlüsselungspasswort, falls du es in der EZVIZ-App geändert hast. Die Karte verwendet ihn, damit der Code nicht im Dashboard stehen muss. Mit ✓ markierte Kameras haben bereits einen; lass das Feld leer, um ihn zu entfernen. Beim Speichern wird der Code mit dem Video der Kamera geprüft.",
         "data": {
           "serial": "Kamera",
           "code": "Verifizierungscode"
         },
         "data_description": {
           "serial": "Die Kameras dieses EZVIZ-Kontos.",
-          "code": "Sechs Großbuchstaben vom Etikett der Kamera. Leer lassen, um den gespeicherten Code zu entfernen."
+          "code": "Sechs Großbuchstaben vom Etikett der Kamera oder das in der EZVIZ-App festgelegte Verschlüsselungspasswort, genau so geschrieben (Groß- und Kleinschreibung zählt). Leer lassen, um den gespeicherten Code zu entfernen."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "Das Video der Kamera lässt sich mit diesem Code nicht entschlüsseln. Prüfe ihn auf dem Etikett der Kamera."
+      "invalid_code": "Das Video der Kamera lässt sich mit diesem Code nicht entschlüsseln. Prüfe ihn auf dem Etikett der Kamera oder verwende das Verschlüsselungspasswort, falls du es in der EZVIZ-App geändert hast."
     },
     "abort": {
       "not_loaded": "Die Integration ist nicht geladen. Behebe zuerst das Konto und versuche es dann erneut.",

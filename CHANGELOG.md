@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.15.2] - unreleased
 
-**No rush:** a debug line to work out cameras whose live view never shows a picture. Install it whenever it suits you.
+**No rush:** encryption passwords with lower-case letters are accepted now, plus a debug line for cameras whose live view never shows a picture. Install it whenever it suits you.
 
 ### Added
 - **A debug line for live streams that never show a frame (#61).** While no picture has come through, the debug log now shows the start of the bytes still waiting to be read, so a camera that sends its stream in another layout can be added. **Requests to EZVIZ:** none changed.
+
+### Fixed
+- **A video encryption password with lower-case letters was refused (#62).** The EZVIZ app lets you replace the label code with a password of 8 to 16 characters, upper and lower case. The *Verification codes* form turned it into capitals, so it never decrypted the video; the form now also says the password goes there. Label codes can still be typed in lower case. Thanks @ikuznetsoff for the fix. **Requests to EZVIZ:** none changed.
 
 ## [0.15.1] - 2026-12-13
 

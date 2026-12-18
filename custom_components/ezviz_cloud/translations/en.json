@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Verification codes",
-        "description": "Pick a camera and type the verification code from its label (six capital letters). The card uses it so the code doesn't have to be in the dashboard. Cameras marked ✓ already have one; leave the code empty to remove it. Saving checks the code against the camera's video.",
+        "description": "Pick a camera and type its verification code: the six capital letters on its label, or the encryption password if you changed it in the EZVIZ app. The card uses it so the code doesn't have to be in the dashboard. Cameras marked ✓ already have one; leave the code empty to remove it. Saving checks the code against the camera's video.",
         "data": {
           "serial": "Camera",
           "code": "Verification code"
         },
         "data_description": {
           "serial": "The cameras of this EZVIZ account.",
-          "code": "Six capital letters on the camera's label. Leave it empty to remove the stored code."
+          "code": "Six capital letters on the camera's label, or the encryption password you set in the EZVIZ app, typed exactly (upper and lower case matter). Leave it empty to remove the stored code."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "The camera's video doesn't decode with this code. Check it on the camera's label."
+      "invalid_code": "The camera's video doesn't decode with this code. Check it on the camera's label, or use the encryption password if you changed it in the EZVIZ app."
     },
     "abort": {
       "not_loaded": "The integration isn't loaded. Fix the account first, then try again.",

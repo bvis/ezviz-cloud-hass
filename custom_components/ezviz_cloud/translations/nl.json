@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Verificatiecodes",
-        "description": "Kies een camera en typ de verificatiecode van het label (zes hoofdletters). De kaart gebruikt die, zodat de code niet in het dashboard hoeft te staan. Camera's met ✓ hebben er al een; laat de code leeg om hem te verwijderen. Bij het opslaan wordt de code gecontroleerd met de video van de camera.",
+        "description": "Kies een camera en typ de verificatiecode: de zes hoofdletters op het label, of het versleutelingswachtwoord als je dat in de EZVIZ-app hebt gewijzigd. De kaart gebruikt die, zodat de code niet in het dashboard hoeft te staan. Camera's met ✓ hebben er al een; laat de code leeg om hem te verwijderen. Bij het opslaan wordt de code gecontroleerd met de video van de camera.",
         "data": {
           "serial": "Camera",
           "code": "Verificatiecode"
         },
         "data_description": {
           "serial": "De camera's van dit EZVIZ-account.",
-          "code": "Zes hoofdletters op het label van de camera. Laat leeg om de opgeslagen code te verwijderen."
+          "code": "Zes hoofdletters op het label van de camera, of het versleutelingswachtwoord dat je in de EZVIZ-app hebt ingesteld, precies zo getypt (hoofdletters en kleine letters tellen). Laat leeg om de opgeslagen code te verwijderen."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "De video van de camera is met deze code niet te ontsleutelen. Controleer hem op het label van de camera."
+      "invalid_code": "De video van de camera is met deze code niet te ontsleutelen. Controleer hem op het label van de camera, of gebruik het versleutelingswachtwoord als je dat in de EZVIZ-app hebt gewijzigd."
     },
     "abort": {
       "not_loaded": "De integratie is niet geladen. Herstel eerst het account en probeer het opnieuw.",

@@ -231,6 +231,15 @@ def _title(data: dict[str, str]) -> str:
     return f"EZVIZ Cloud ({data[CONF_REGION].upper()})"
 
 
+def _normalize_code(text: str) -> str:
+    """Upper-case a label code (six letters); keep an encryption password as typed.
+
+    The EZVIZ app lets the owner replace the label code with a password of 8 to 16
+    characters, and that one is case-sensitive."""
+    code = text.strip()
+    return code.upper() if len(code) == 6 and code.isalpha() else code
+
+
 class EzvizCloudOptionsFlow(OptionsFlow):
     """Store the verification code of one camera at a time."""
 
@@ -239,7 +248,7 @@ class EzvizCloudOptionsFlow(OptionsFlow):
         codes: dict[str, str] = dict(self.config_entry.options.get(CONF_CODES, {}))
         errors: dict[str, str] = {}
         if user_input is not None:
-            code = user_input.get(CONF_CODE, "").strip().upper()
+            code = _normalize_code(user_input.get(CONF_CODE, ""))
             if code and not await self._code_works(user_input[CONF_SERIAL], code):
                 errors["base"] = "invalid_code"
             else:

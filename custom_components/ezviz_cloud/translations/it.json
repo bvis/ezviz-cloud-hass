@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Codici di verifica",
-        "description": "Scegli una telecamera e inserisci il codice di verifica della sua etichetta (sei lettere maiuscole). La scheda lo usa, così il codice non deve stare nella dashboard. Le telecamere con ✓ ne hanno già uno; lascia il codice vuoto per rimuoverlo. Al salvataggio il codice viene verificato con il video della videocamera.",
+        "description": "Scegli una telecamera e inserisci il suo codice di verifica: le sei lettere maiuscole dell'etichetta, oppure la password di crittografia se l'hai cambiata nell'app EZVIZ. La scheda lo usa, così il codice non deve stare nella dashboard. Le telecamere con ✓ ne hanno già uno; lascia il codice vuoto per rimuoverlo. Al salvataggio il codice viene verificato con il video della videocamera.",
         "data": {
           "serial": "Telecamera",
           "code": "Codice di verifica"
         },
         "data_description": {
           "serial": "Le telecamere di questo account EZVIZ.",
-          "code": "Sei lettere maiuscole sull'etichetta della telecamera. Lascia vuoto per rimuovere il codice salvato."
+          "code": "Sei lettere maiuscole sull'etichetta della telecamera, oppure la password di crittografia impostata nell'app EZVIZ, scritta esattamente (maiuscole e minuscole contano). Lascia vuoto per rimuovere il codice salvato."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "Il video della videocamera non si decifra con questo codice. Controllalo sull'etichetta della videocamera."
+      "invalid_code": "Il video della videocamera non si decifra con questo codice. Controllalo sull'etichetta della videocamera, oppure usa la password di crittografia se l'hai cambiata nell'app EZVIZ."
     },
     "abort": {
       "not_loaded": "L'integrazione non è caricata. Sistema prima l'account e riprova.",

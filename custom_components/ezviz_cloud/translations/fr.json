@@ -88,14 +88,14 @@
       },
       "codes": {
         "title": "Codes de vérification",
-        "description": "Choisissez une caméra et saisissez le code de vérification de son étiquette (six lettres majuscules). La carte l'utilise, le code n'a donc pas besoin d'être dans le tableau de bord. Les caméras marquées ✓ en ont déjà un ; laissez le code vide pour le supprimer. À l'enregistrement, le code est vérifié avec la vidéo de la caméra.",
+        "description": "Choisissez une caméra et saisissez son code de vérification : les six lettres majuscules de l'étiquette, ou le mot de passe de chiffrement si vous l'avez changé dans l'application EZVIZ. La carte l'utilise, le code n'a donc pas besoin d'être dans le tableau de bord. Les caméras marquées ✓ en ont déjà un ; laissez le code vide pour le supprimer. À l'enregistrement, le code est vérifié avec la vidéo de la caméra.",
         "data": {
           "serial": "Caméra",
           "code": "Code de vérification"
         },
         "data_description": {
           "serial": "Les caméras de ce compte EZVIZ.",
-          "code": "Six lettres majuscules sur l'étiquette de la caméra. Laissez vide pour supprimer le code enregistré."
+          "code": "Six lettres majuscules sur l'étiquette de la caméra, ou le mot de passe de chiffrement défini dans l'application EZVIZ, saisi tel quel (majuscules et minuscules comptent). Laissez vide pour supprimer le code enregistré."
         }
       },
       "recordings": {
@@ -122,7 +122,7 @@
       }
     },
     "error": {
-      "invalid_code": "La vidéo de la caméra ne se déchiffre pas avec ce code. Vérifiez-le sur l'étiquette de la caméra."
+      "invalid_code": "La vidéo de la caméra ne se déchiffre pas avec ce code. Vérifiez-le sur l'étiquette de la caméra, ou utilisez le mot de passe de chiffrement si vous l'avez changé dans l'application EZVIZ."
     },
     "abort": {
       "not_loaded": "L'intégration n'est pas chargée. Corrigez d'abord le compte, puis réessayez.",
