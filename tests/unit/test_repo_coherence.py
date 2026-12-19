@@ -59,6 +59,11 @@ def test_card_speaks_the_integration_languages() -> None:
     assert set(CARD_STRINGS) == integration
 
 
+def test_card_keeps_the_player_quiet() -> None:
+    # At its default level the player prints its options, code included, to the console.
+    assert "loggerOptions:{level:'WARN'}" in CARD
+
+
 @pytest.mark.parametrize("lang", sorted(CARD_STRINGS))
 def test_card_translations_are_complete(lang: str) -> None:
     english = CARD_STRINGS["en"]
