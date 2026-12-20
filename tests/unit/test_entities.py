@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.ezviz_cloud import EzvizCloudData
 from custom_components.ezviz_cloud.api import Camera
 from custom_components.ezviz_cloud.camera import (
+    NO_PHOTO,
     EzvizCloudLastPhoto,
     EzvizCloudLive,
     EzvizCloudLiveOtherLens,
@@ -145,7 +146,7 @@ async def test_camera_serves_latest_photo(tmp_path: Path) -> None:
     hass = _hass(tmp_path)
     entity = EzvizCloudLastPhoto(_data(), CAM)
     entity.hass = hass
-    assert await entity.async_camera_image() is None
+    assert await entity.async_camera_image() == NO_PHOTO.read_bytes()
     store = hass.data[DATA_RECORDER].store
     store.save_photo(store.photo_path("BK1", store.stem_for(WHEN)), b"\xff\xd8new")
     assert await entity.async_camera_image() == b"\xff\xd8new"
@@ -197,7 +198,7 @@ async def test_live_camera_streams_from_the_local_view(
     from homeassistant.components.stream import redact_credentials
 
     assert "tok" not in redact_credentials(source)
-    assert await entity.async_camera_image() is None
+    assert await entity.async_camera_image() == NO_PHOTO.read_bytes()
 
 
 async def test_live_camera_stops_the_stream_worker_when_the_camera_gave_no_video(
