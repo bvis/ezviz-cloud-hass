@@ -7,6 +7,8 @@ shared live stream through ``LiveStreamView``, only while someone watches.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from homeassistant.components.camera import Camera as CameraEntity
 from homeassistant.components.camera.const import CameraEntityFeature
 from homeassistant.core import HomeAssistant, callback
@@ -19,6 +21,10 @@ from .entity import EzvizCloudEntity
 
 # Nothing is polled.
 PARALLEL_UPDATES = 0
+
+# Shown while no photo is saved (none taken yet, or all past the retention):
+# without a picture Home Assistant answers the dashboard with an error.
+NO_PHOTO = Path(__file__).parent / "no_photo.jpg"
 
 
 async def async_setup_entry(
@@ -49,12 +55,12 @@ class EzvizCloudLastPhoto(EzvizCloudEntity, CameraEntity):
 
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None
-    ) -> bytes | None:
+    ) -> bytes:
         store = self.hass.data[DATA_RECORDER].store
         for recording in await self.hass.async_add_executor_job(store.recordings, self._serial):
             if recording.photo is not None:
                 return await self.hass.async_add_executor_job(recording.photo.read_bytes)
-        return None
+        return await self.hass.async_add_executor_job(NO_PHOTO.read_bytes)
 
 
 class EzvizCloudLive(EzvizCloudLastPhoto):
