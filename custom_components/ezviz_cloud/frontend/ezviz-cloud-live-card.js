@@ -544,7 +544,7 @@ const R=${this._session ? "true" : "false"};
 // card, keeps recordings at 720p whatever the card's size.
 const fit=()=>{document.getElementById('v').style.transform='scale('+Math.min(innerWidth/1280,innerHeight/720)+')';};
 fit();addEventListener('resize',fit);
-const player=new EZUIKit.EZUIKitPlayer({id:'v',width:1280,height:720,...o,
+const player=new EZUIKit.EZUIKitPlayer({id:'v',width:1280,height:720,loggerOptions:{level:'WARN'},...o,
   handleError:(e)=>send({error:e&&(e.msg||e.data&&e.data.msg||e.type)})});
 player.eventEmitter.on(E.decoderLoaded,()=>send({stage:60,key:"waking_camera"}));
 player.eventEmitter.on(E.videoInfo,()=>send({stage:90,key:"starting_video"}));
