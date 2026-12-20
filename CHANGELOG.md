@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **A video encryption password with lower-case letters was refused (#62).** The EZVIZ app lets you replace the label code with a password of 8 to 16 characters, upper and lower case. The *Verification codes* form turned it into capitals, so it never decrypted the video; the form now also says the password goes there. Label codes can still be typed in lower case. Thanks @ikuznetsoff for the fix. **Requests to EZVIZ:** none changed.
+- **The card no longer writes the verification code to the browser console.** The player printed its settings there, the camera address with the code included, every time a live view started. It now only prints warnings and errors. **Requests to EZVIZ:** none changed.
 
 ## [0.15.1] - 2026-12-13
 
