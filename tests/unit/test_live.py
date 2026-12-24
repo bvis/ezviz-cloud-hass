@@ -863,3 +863,33 @@ async def test_a_reader_that_waits_while_the_entry_unloads_opens_nothing() -> No
     assert await asyncio.wait_for(late, 1) is None
     assert opens == 1
     await first.aclose()
+
+
+async def test_an_open_that_fails_at_once_does_not_block_the_next_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(live, "COOLDOWN", 0)
+    hass = _hass()
+    # As Home Assistant starts its tasks: run at once, up to the first wait.
+    hass.async_create_background_task = lambda coro, _name: asyncio.Task(
+        coro, loop=asyncio.get_running_loop(), eager_start=True
+    )
+    opens = 0
+
+    async def source(_camera: Camera, _code: str | None) -> AsyncIterator[bytes]:
+        nonlocal opens
+        opens += 1
+        if opens == 1:
+            raise EzvizCloudError("The EZVIZ integration's account is not loaded")
+        yield KEY + FRAME + KEY
+        await asyncio.Event().wait()
+
+    stream = LiveStream(hass, MagicMock(async_stream=source), CAM, lambda: None)
+    with pytest.raises(EzvizCloudError, match="not loaded"):
+        await anext(stream.frames())
+    assert not stream.active
+    second = stream.frames()
+    assert await asyncio.wait_for(anext(second), 1)
+    assert opens == 2
+    await second.aclose()
+    await stream.async_close()

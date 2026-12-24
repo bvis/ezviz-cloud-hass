@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.15.2] - unreleased
 
-**No rush:** encryption passwords with lower-case letters are accepted now, plus a debug line for cameras whose live view never shows a picture. Install it whenever it suits you.
+**No rush:** encryption passwords with lower-case letters are accepted now and the live view no longer fails right after a view closes or stays stuck after a failed start, plus a debug line for cameras whose live view never shows a picture. Install it whenever it suits you.
 
 ### Added
 - **A debug line for live streams that never show a frame (#61).** While no picture has come through, the debug log now shows the start of the bytes still waiting to be read, so a camera that sends its stream in another layout can be added. **Requests to EZVIZ:** none changed.
@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The cameras show a "no photo" picture instead of an error when no photo is saved.** Photos are deleted after the days set in the options, and with none left the *Last photo* and *Live* cameras answered the dashboard with an error. **Requests to EZVIZ:** none changed.
 - **The card no longer writes the verification code to the browser console.** The player printed its settings there, the camera address with the code included, every time a live view started. It now only prints warnings and errors. **Requests to EZVIZ:** none changed.
 - **Live video, photos and clips could fail right after a view closed.** The camera's stream takes a few seconds to close, and anything that asked for it in that moment got an error. It now waits and opens a new one. **Requests to EZVIZ:** none changed.
+- **The live view of a camera set up through the EZVIZ integration's account could stay stuck until a reload.** It happened when that account was not loaded at the moment the view was opened: every later try waited for nothing. The next try now opens the stream again. **Requests to EZVIZ:** none changed.
 - **An EZVIZ token refused before its date is no longer reused.** Every camera failed until you reloaded the integration; now it asks EZVIZ for another one and tries again. If EZVIZ rejects the AppKey and AppSecret themselves, Home Assistant asks for them again. **Requests to EZVIZ:** one new token and one retry, only when EZVIZ refuses the current token.
 - **Coming back to a dashboard you left while the card was still connecting showed a black box.** The *Watch live* button is there again. **Requests to EZVIZ:** none changed.
 - **Diagnostics no longer include camera names or whole serial numbers**, so the file is safer to attach to an issue. **Requests to EZVIZ:** none changed.
