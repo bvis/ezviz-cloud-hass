@@ -800,3 +800,39 @@ async def test_view_stops_when_ffmpeg_goes_away() -> None:
     proc.stdin.write = broken  # type: ignore[method-assign]
     _, written, _ = await _serve(MagicMock(token="tok", frames=frames), "tok", proc)
     assert written == []
+
+
+@pytest.mark.parametrize("opened_by_another", [False, True])
+async def test_a_reader_that_comes_while_the_stream_closes_gets_a_new_one(
+    monkeypatch: pytest.MonkeyPatch, opened_by_another: bool
+) -> None:
+    monkeypatch.setattr(live, "LINGER", 0)
+    closing, let_go = asyncio.Event(), asyncio.Event()
+    opens = 0
+
+    async def slow_to_close(_camera: Camera, _code: str | None) -> AsyncIterator[bytes]:
+        nonlocal opens
+        opens += 1
+        try:
+            yield KEY + FRAME + KEY
+            await asyncio.Event().wait()
+        finally:
+            closing.set()
+            await let_go.wait()
+
+    account = MagicMock(async_stream=slow_to_close)
+    stream = LiveStream(_hass(), account, CAM, lambda: None)
+    first = stream.frames()
+    await anext(first)
+    await first.aclose()
+    await asyncio.wait_for(closing.wait(), 1)
+
+    readers = [stream.frames() for _ in range(2 if opened_by_another else 1)]
+    waiting = [asyncio.ensure_future(anext(r)) for r in readers]
+    await asyncio.sleep(0)
+    let_go.set()
+    assert all(await asyncio.wait_for(asyncio.gather(*waiting), 1))
+    assert opens == 2
+    for reader in readers:
+        await reader.aclose()
+    await stream.async_close()

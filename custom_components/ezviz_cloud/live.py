@@ -129,6 +129,10 @@ class LiveStream:
         it again after a cut, so an open without video doesn't stop its worker.
         """
         loop = asyncio.get_running_loop()
+        if (closing := self._task) is not None and closing.cancelling():
+            # The last reader left and the stream is on its way out, which can take
+            # seconds: joining it would end this reader too. Open a new one after it.
+            await asyncio.wait({closing})
         if loop.time() < self._cooldown_until:
             raise EzvizCloudCooldownError("The camera did not stream a moment ago; try again later")
         queue: asyncio.Queue[_Item] = asyncio.Queue()
