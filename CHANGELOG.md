@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A video encryption password with lower-case letters was refused (#62).** The EZVIZ app lets you replace the label code with a password of 8 to 16 characters, upper and lower case. The *Verification codes* form turned it into capitals, so it never decrypted the video; the form now also says the password goes there. Label codes can still be typed in lower case. Thanks @ikuznetsoff for the fix. **Requests to EZVIZ:** none changed.
 - **The cameras show a "no photo" picture instead of an error when no photo is saved.** Photos are deleted after the days set in the options, and with none left the *Last photo* and *Live* cameras answered the dashboard with an error. **Requests to EZVIZ:** none changed.
 - **The card no longer writes the verification code to the browser console.** The player printed its settings there, the camera address with the code included, every time a live view started. It now only prints warnings and errors. **Requests to EZVIZ:** none changed.
+- **Live video, photos and clips could fail right after a view closed.** The camera's stream takes a few seconds to close, and anything that asked for it in that moment got an error. It now waits and opens a new one. **Requests to EZVIZ:** none changed.
+- **An EZVIZ token that stops working before its date is replaced on the spot.** Until now every camera failed until you reloaded the integration. If EZVIZ rejects the AppKey and AppSecret themselves, Home Assistant asks for them again. **Requests to EZVIZ:** one new token and one retry, only when EZVIZ refuses the current token.
+- **Coming back to a dashboard you left while the card was still connecting showed a black box.** The *Watch live* button is there again. **Requests to EZVIZ:** none changed.
+- **Diagnostics no longer include camera names or whole serial numbers**, so the file is safer to attach to an issue. **Requests to EZVIZ:** none changed.
+- **One less warning on recent Home Assistant versions** when a camera you deleted from your account is cleaned up. **Requests to EZVIZ:** none changed.
 
 ## [0.15.1] - 2026-12-13
 
