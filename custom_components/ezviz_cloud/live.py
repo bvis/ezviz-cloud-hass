@@ -96,6 +96,7 @@ class LiveStream:
         self._readers: dict[asyncio.Queue[_Item], int | None] = {}
         self._task: asyncio.Task[None] | None = None
         self._linger: asyncio.TimerHandle | None = None
+        self._closes = 0  # times it was closed on purpose
         self._cooldown_until = 0.0
         # Whether the current open has handed a keyframe to its readers.
         self._video = False
@@ -116,7 +117,7 @@ class LiveStream:
     @property
     def active(self) -> bool:
         """Whether the stream is open (or opening)."""
-        return self._task is not None
+        return self._task is not None and not self._task.done()
 
     async def frames(
         self, track: int | None = None, *, again: bool = False
@@ -129,6 +130,15 @@ class LiveStream:
         it again after a cut, so an open without video doesn't stop its worker.
         """
         loop = asyncio.get_running_loop()
+        if (closing := self._task) is not None and closing.cancelling():
+            # The last reader left and the stream is on its way out, which can take
+            # seconds: joining it would end this reader too. Open a new one after it.
+            closes = self._closes
+            await asyncio.wait({closing})
+            if self._closes != closes:
+                # Closed on purpose meanwhile (the entry unloads, the channel was
+                # changed): this reader ends like any other the stream had.
+                return
         if loop.time() < self._cooldown_until:
             raise EzvizCloudCooldownError("The camera did not stream a moment ago; try again later")
         queue: asyncio.Queue[_Item] = asyncio.Queue()
@@ -136,11 +146,15 @@ class LiveStream:
         if self._linger is not None:
             self._linger.cancel()
             self._linger = None
-        if self._task is None:
+        if self._task is None or self._task.done():
             self._again = again
-            self._task = self._hass.async_create_background_task(
+            task = self._hass.async_create_background_task(
                 self._run(), f"{DOMAIN} live {self.camera.serial}"
             )
+            # Home Assistant runs a new task at once, up to its first wait: an open
+            # that fails before waiting has ended already, and keeping it would
+            # leave every later reader waiting for a stream that is not there.
+            self._task = None if task.done() else task
         started = False
         try:
             while True:
@@ -174,7 +188,7 @@ class LiveStream:
             listener()
 
     async def async_close(self) -> None:
-        """Close the stream now (the entry is unloading)."""
+        """Close the stream now (the entry is unloading, or the channel was changed)."""
         if self._linger is not None:
             self._linger.cancel()
             self._linger = None
@@ -184,6 +198,7 @@ class LiveStream:
                 await task
             # A task cancelled before it ran never told its readers.
             self._task = None
+            self._closes += 1
             for queue in self._readers:
                 queue.put_nowait(None)
 

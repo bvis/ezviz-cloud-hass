@@ -6,20 +6,28 @@ import contextlib
 import threading
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.util import dt as dt_util
 
 from custom_components.ezviz_cloud import account
 from custom_components.ezviz_cloud.account import AppAccount, OpenPlatformAccount
-from custom_components.ezviz_cloud.api import Camera, EzvizCloudError
+from custom_components.ezviz_cloud.api import (
+    AccessToken,
+    Camera,
+    EzvizCloudError,
+    EzvizCloudTokenError,
+)
+from custom_components.ezviz_cloud.token import TokenManager
 
 CAM = Camera("BK1", 1, "Door", True)
 
 
 async def test_open_platform_lists_and_streams() -> None:
-    manager = MagicMock()
+    manager = TokenManager(MagicMock())
     manager.async_get_token = AsyncMock(return_value=MagicMock(token="at.x"))
     manager.api.async_get_cameras = AsyncMock(return_value=[CAM])
     manager.api.async_live_url = AsyncMock(return_value="wss://x/live?a=1")
@@ -37,6 +45,29 @@ async def test_open_platform_lists_and_streams() -> None:
     ):
         assert [d async for d in source.async_stream(CAM, "CODE")] == [b"ps"]
     manager.api.async_live_url.assert_awaited_once_with("at.x", "BK1", 1, "CODE")
+
+
+async def test_open_platform_asks_for_another_token_when_ezviz_refuses_it() -> None:
+    later = dt_util.utcnow() + timedelta(days=6)
+    api = MagicMock()
+    api.async_get_token = AsyncMock(side_effect=[AccessToken(f"at.{n}", later) for n in (1, 2, 3)])
+    api.async_get_cameras = AsyncMock(side_effect=[EzvizCloudTokenError("10002"), [CAM]])
+    api.async_live_url = AsyncMock(side_effect=[EzvizCloudTokenError("10002"), "wss://x/live?a=1"])
+    source = OpenPlatformAccount(MagicMock(), TokenManager(api))
+    assert await source.async_cameras() == [CAM]
+    assert [c.args for c in api.async_get_cameras.await_args_list] == [("at.1",), ("at.2",)]
+    assert api.async_get_token.await_count == 2
+
+    async def fake_stream(_session: object, _url: str):  # type: ignore[no-untyped-def]
+        yield b"ps"
+
+    with (
+        patch.object(account, "async_iter_stream", fake_stream),
+        patch.object(account, "async_get_clientsession"),
+    ):
+        assert [d async for d in source.async_stream(CAM, None)] == [b"ps"]
+    assert [c.args[0] for c in api.async_live_url.await_args_list] == ["at.2", "at.3"]
+    assert api.async_get_token.await_count == 3
 
 
 def _app(

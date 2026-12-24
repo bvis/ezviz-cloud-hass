@@ -15,6 +15,8 @@ from .const import REGIONS
 # Open Platform result codes that mean the appKey/appSecret pair is wrong,
 # as opposed to a transient failure worth retrying.
 _AUTH_ERROR_CODES = {"10005", "10017", "10030"}
+# The access token expired or was withdrawn: a new one is needed.
+_TOKEN_ERROR_CODE = "10002"
 _TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 
@@ -24,6 +26,17 @@ class EzvizCloudError(Exception):
 
 class EzvizCloudAuthError(EzvizCloudError):
     """The appKey/appSecret pair was rejected."""
+
+
+class EzvizCloudTokenError(EzvizCloudError):
+    """The access token no longer works, although its expiry has not come."""
+
+
+def _raise_for_code(body: dict[str, Any], what: str) -> None:
+    """Raise unless the platform answered 200."""
+    if (code := str(body.get("code"))) != "200":
+        error = EzvizCloudTokenError if code == _TOKEN_ERROR_CODE else EzvizCloudError
+        raise error(f"{what} failed: {code} {body.get('msg')}")
 
 
 @contextlib.contextmanager
@@ -105,10 +118,7 @@ class EzvizCloudApi:
                     "/api/lapp/camera/list",
                     {"accessToken": access_token, "pageStart": len(cameras) // 50, "pageSize": 50},
                 )
-                if str(body.get("code")) != "200":
-                    raise EzvizCloudError(
-                        f"Camera list failed: {body.get('code')} {body.get('msg')}"
-                    )
+                _raise_for_code(body, "Camera list")
                 page = body.get("data") or []
                 cameras += [
                     Camera(
@@ -129,22 +139,21 @@ class EzvizCloudApi:
     ) -> str:
         """Return a camera's live WebSocket URL, with its session token appended."""
         ezopen = f"ezopen://{code + '@' if code else ''}{self.ezopen_host}/{serial}/{channel}.live"
-        body = await self._post(
-            "/api/lapp/live/url/ezopen",
-            {
-                "accessToken": access_token,
-                "ezopen": ezopen,
-                "isFlv": "false",
-                "isHttp": "false",
-                "userAgent": "HomeAssistant",
-            },
-        )
         with _parsing():
+            body = await self._post(
+                "/api/lapp/live/url/ezopen",
+                {
+                    "accessToken": access_token,
+                    "ezopen": ezopen,
+                    "isFlv": "false",
+                    "isHttp": "false",
+                    "userAgent": "HomeAssistant",
+                },
+            )
+            _raise_for_code(body, "Live URL request")
             data = body.get("data") or {}
-            if str(body.get("code")) != "200" or not data.get("url"):
-                raise EzvizCloudError(
-                    f"Live URL request failed: {body.get('code')} {body.get('msg')}"
-                )
+            if not data.get("url"):
+                raise EzvizCloudError("Live URL request failed: no address in the answer")
             if "?" not in data["url"]:
                 raise ValueError("live address without parameters")
             return f"{data['url']}&ssn={data['token']}&auth=1&biz=4&cln=100"

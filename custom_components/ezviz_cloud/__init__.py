@@ -147,7 +147,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) -
             entry.data[CONF_APP_KEY],
             entry.data[CONF_APP_SECRET],
         )
-        account = OpenPlatformAccount(hass, TokenManager(api))
+        account = OpenPlatformAccount(
+            hass, TokenManager(api, lambda: entry.async_start_reauth(hass))
+        )
     try:
         listed = await account.async_cameras()
     except EzvizCloudAuthError as err:
@@ -204,7 +206,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) -
         # A camera gone from the account, or now set up from another one, keeps no
         # device here. An empty list is more likely a hiccup than an empty account.
         if listed and own and not any(serial in cameras for _, serial in own):
-            registry.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+            registry.async_remove_device(device.id)
         elif own and own != device.identifiers:
             registry.async_update_device(device.id, new_identifiers=own)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

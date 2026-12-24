@@ -14,6 +14,12 @@
     "number": {
       "clip_seconds": {
         "default": "mdi:timer-outline"
+      },
+      "channel": {
+        "default": "mdi:camera-switch"
+      },
+      "video_track": {
+        "default": "mdi:filmstrip"
       }
     },
     "select": {

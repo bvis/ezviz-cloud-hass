@@ -1,5 +1,6 @@
 # EZVIZ Cloud for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 [![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![GitHub Release](https://img.shields.io/github/release/bvis/ezviz-cloud-hass.svg)](https://github.com/bvis/ezviz-cloud-hass/releases)
 [![Tests](https://github.com/bvis/ezviz-cloud-hass/actions/workflows/ci.yml/badge.svg)](https://github.com/bvis/ezviz-cloud-hass/actions/workflows/ci.yml)
@@ -7,6 +8,7 @@
 [![Marketplace validation](https://github.com/bvis/ezviz-cloud-hass/actions/workflows/validate.yaml/badge.svg)](https://github.com/bvis/ezviz-cloud-hass/actions/workflows/validate.yaml)
 [![License: MIT](https://img.shields.io/github/license/bvis/ezviz-cloud-hass.svg)](LICENSE)
 [![Quality scale: Platinum (self-assessed)](https://img.shields.io/badge/quality%20scale-platinum%20(self--assessed)-8a9ba8)](custom_components/ezviz_cloud/quality_scale.yaml)
+<!-- ha-marketplace:exclude-end -->
 
 > **Disclaimer**: This is an **unofficial** integration, not affiliated with or endorsed by EZVIZ. It uses the public [EZVIZ Open Platform](https://ieuopen.ezviz.com) API with your own developer credentials or, if you'd rather not have a developer account, the EZVIZ app account that Home Assistant's built-in EZVIZ integration is logged in with.
 
@@ -55,6 +57,7 @@ If you try another model, please open an issue with the result, good or bad, so 
   - Or Home Assistant's built-in [EZVIZ integration](https://www.home-assistant.io/integrations/ezviz/), set up with your EZVIZ app account. No developer account and no plan to pay for. See [Without a developer account](#without-a-developer-account-the-ezviz-app-account).
 - The camera's **verification code**: six capital letters on the device or its box label.
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (recommended)
@@ -69,6 +72,7 @@ The Marketplace arrived in Home Assistant 2026.11. On 2026.10, search for "EZVIZ
 ### Manual
 
 Copy `custom_components/ezviz_cloud` into your `config/custom_components/` folder and restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 

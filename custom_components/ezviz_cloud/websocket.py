@@ -42,6 +42,7 @@ def _loaded_entries(hass: HomeAssistant) -> list[ConfigEntry]:
         vol.Required("type"): f"{DOMAIN}/token",
         vol.Optional("entry_id"): str,
         vol.Optional("serial"): str,
+        vol.Optional("rejected_token"): str,
     }
 )
 @async_response
@@ -53,6 +54,8 @@ async def ws_get_token(
     With a serial, the account that holds a code for it wins, so a card only
     needs the serial even when several accounts are set up. Token and code let
     anyone watch the camera from outside Home Assistant, so only admins get them.
+
+    ``rejected_token`` is one the player was just refused, so a new one is asked for.
 
     On the EZVIZ app account there is no token for the browser: the card shows
     the live camera instead, and records with the clip button. That answer only
@@ -85,7 +88,7 @@ async def ws_get_token(
         return
     manager = account.manager
     try:
-        token = await manager.async_get_token()
+        token = await manager.async_get_token(rejected=msg.get("rejected_token"))
     except EzvizCloudError as err:
         connection.send_error(msg["id"], "token_error", str(err))
         return

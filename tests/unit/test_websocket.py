@@ -12,6 +12,7 @@ from homeassistant.exceptions import Unauthorized
 from custom_components.ezviz_cloud.account import OpenPlatformAccount
 from custom_components.ezviz_cloud.api import AccessToken, Camera, EzvizCloudError
 from custom_components.ezviz_cloud.const import DATA_RECORDER
+from custom_components.ezviz_cloud.token import TokenManager
 from custom_components.ezviz_cloud.websocket import (
     async_register_commands,
     schedule_reload_if_new,
@@ -28,7 +29,7 @@ def _entry(
     entry_id: str, state: ConfigEntryState = ConfigEntryState.LOADED, codes: dict | None = None
 ) -> MagicMock:
     entry = MagicMock(entry_id=entry_id, state=state, options={"codes": codes or {}})
-    manager = MagicMock()
+    manager = TokenManager(MagicMock())
     manager.api.domain = "https://ieuopen.ezvizlife.com"
     manager.api.ezopen_host = "open.ezviz.com"
     manager.async_get_token = AsyncMock(return_value=AccessToken("at.x", EXPIRY))
@@ -44,7 +45,10 @@ async def _call(  # type: ignore[no-untyped-def]
     hass.config_entries.async_entries.return_value = entries
     connection = MagicMock()
     connection.user.is_admin = admin
-    handler(hass, connection, {"id": 1, **msg})
+    # Through the command's schema, as Home Assistant does: a key it lacks is refused.
+    # A command that takes nothing but its type has no schema to check.
+    msg = {"id": 1, "type": handler._ws_command, **msg}
+    handler(hass, connection, handler._ws_schema(msg) if handler._ws_schema else msg)
     await hass.async_create_background_task.call_args.args[0]
     return connection
 
@@ -67,6 +71,12 @@ async def test_picks_requested_entry() -> None:
     await _call([first, second], {"entry_id": "b"})
     first.runtime_data.account.manager.async_get_token.assert_not_awaited()
     second.runtime_data.account.manager.async_get_token.assert_awaited_once()
+
+
+async def test_a_token_the_player_was_refused_is_asked_for_again() -> None:
+    entry = _entry("a")
+    await _call([entry], {"rejected_token": "at.old"})
+    entry.runtime_data.account.manager.async_get_token.assert_awaited_once_with(rejected="at.old")
 
 
 async def test_errors_without_loaded_entry() -> None:

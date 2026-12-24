@@ -15,10 +15,15 @@ from .const import CONF_ACCOUNT, CONF_APP_KEY, CONF_APP_SECRET, CONF_CODES
 TO_REDACT = {CONF_ACCOUNT, CONF_APP_KEY, CONF_APP_SECRET}
 
 
+def _short(serial: str) -> str:
+    """Enough of a serial to tell the cameras apart in a report anyone can read."""
+    return f"…{serial[-4:]}"
+
+
 async def async_get_config_entry_diagnostics(
     _hass: HomeAssistant, entry: EzvizCloudConfigEntry
 ) -> dict[str, Any]:
-    """Return the entry without credentials or codes, plus the cached token's expiry."""
+    """Return the entry without credentials, codes, camera names or whole serials, plus the cached token's expiry."""
     data = entry.runtime_data
     source: dict[str, Any] = {"source": "ezviz_app"}
     if isinstance(account := data.account, OpenPlatformAccount):
@@ -29,9 +34,13 @@ async def async_get_config_entry_diagnostics(
         }
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),
-        "devices_with_code": sorted(entry.options.get(CONF_CODES, {})),
+        "devices_with_code": sorted(_short(s) for s in entry.options.get(CONF_CODES, {})),
         "cameras": [
-            {"serial": c.serial, "name": c.name, "mode": data.modes.get(c.serial)}
+            {
+                "serial": _short(c.serial),
+                "encrypted": c.encrypted,
+                "mode": data.modes.get(c.serial),
+            }
             for c in data.cameras
         ],
         **source,
