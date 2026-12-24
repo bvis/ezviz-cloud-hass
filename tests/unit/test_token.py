@@ -67,6 +67,8 @@ async def test_a_new_token_refused_too_is_an_error() -> None:
         await manager.async_call(call)
     assert call.await_count == 2
     assert api.async_get_token.await_count == 2
+    # The token refused last is not kept for the next caller.
+    assert manager.expires_at is None
 
 
 async def test_rejected_credentials_ask_the_user_again() -> None:

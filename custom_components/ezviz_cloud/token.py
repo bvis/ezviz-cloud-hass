@@ -57,4 +57,11 @@ class TokenManager:
         try:
             return await call(token)
         except EzvizCloudTokenError:
-            return await call((await self.async_get_token(rejected=token)).token)
+            token = (await self.async_get_token(rejected=token)).token
+        try:
+            return await call(token)
+        except EzvizCloudTokenError:
+            # Refused too (EZVIZ may hand out the same one): don't keep it for the next caller.
+            if self._token is not None and self._token.token == token:
+                self._token = None
+            raise
