@@ -11,9 +11,15 @@ import pytest
 from aiohttp import web
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.util import dt as dt_util
 
 from custom_components import ezviz_cloud
-from custom_components.ezviz_cloud.api import Camera, EzvizCloudAuthError, EzvizCloudError
+from custom_components.ezviz_cloud.api import (
+    AccessToken,
+    Camera,
+    EzvizCloudAuthError,
+    EzvizCloudError,
+)
 from custom_components.ezviz_cloud.const import CARD_URL, DATA_RECORDER, PLAYER_URL
 from custom_components.ezviz_cloud.live import LiveStream, LiveStreamView
 from custom_components.ezviz_cloud.recording import RecordingSessions, RecordingUploadView
@@ -112,8 +118,7 @@ async def _setup_entry(
     entry = MagicMock(entry_id="this", data=data or DATA, options=options or {})
     with (
         patch.object(ezviz_cloud, "async_get_clientsession"),
-        patch.object(ezviz_cloud, "EzvizCloudApi"),
-        patch.object(ezviz_cloud, "TokenManager") as manager_cls,
+        patch.object(ezviz_cloud, "EzvizCloudApi") as api_cls,
         patch.object(ezviz_cloud, "async_track_time_interval") as track,
         patch.object(ezviz_cloud, "async_dispatcher_connect") as connect,
         patch.object(ezviz_cloud, "async_dispatcher_send") as send,
@@ -121,11 +126,12 @@ async def _setup_entry(
     ):
         dr.async_entries_for_config_entry.return_value = devices or []
         hass.device_registry = dr.async_get.return_value
-        manager = manager_cls.return_value
-        manager.async_get_token = AsyncMock(
-            side_effect=side_effect, return_value=MagicMock(token="at.x")
+        api = api_cls.return_value
+        api.async_get_token = AsyncMock(
+            side_effect=side_effect,
+            return_value=AccessToken("at.x", dt_util.utcnow() + timedelta(days=7)),
         )
-        manager.api.async_get_cameras = AsyncMock(
+        api.async_get_cameras = AsyncMock(
             side_effect=cameras_effect, return_value=CAMERAS if cameras is None else cameras
         )
         assert await ezviz_cloud.async_setup_entry(hass, entry)
@@ -161,6 +167,16 @@ async def test_setup_entry_keeps_data_and_forwards_platforms() -> None:
     hass.config_entries.async_forward_entry_setups.assert_awaited_once()
 
 
+async def test_credentials_rejected_later_start_a_reauth() -> None:
+    hass, entry = await _setup_entry()
+    entry.async_start_reauth.assert_not_called()
+    manager = entry.runtime_data.account.manager
+    manager.api.async_get_token.side_effect = EzvizCloudAuthError("10030")
+    with pytest.raises(EzvizCloudAuthError):
+        await manager.async_get_token(rejected="at.x")
+    entry.async_start_reauth.assert_called_once_with(hass)
+
+
 async def test_setup_entry_on_the_app_account() -> None:
     with patch.object(ezviz_cloud, "AppAccount") as app_cls:
         app_cls.return_value.async_cameras = AsyncMock(return_value=CAMERAS)
@@ -184,15 +200,13 @@ async def test_setup_entry_removes_devices_of_cameras_no_longer_listed() -> None
     gone = MagicMock(id="d1", identifiers={("ezviz_cloud", "OLD")})
     kept = MagicMock(id="d2", identifiers={("ezviz_cloud", "BK1")})
     hass, _ = await _setup_entry(devices=[gone, kept])
-    hass.device_registry.async_update_device.assert_called_once_with(
-        "d1", remove_config_entry_id="this"
-    )
+    hass.device_registry.async_remove_device.assert_called_once_with("d1")
 
 
 async def test_setup_entry_keeps_devices_when_the_list_comes_back_empty() -> None:
     gone = MagicMock(id="d1", identifiers={("ezviz_cloud", "OLD")})
     hass, entry = await _setup_entry(devices=[gone], cameras=[])
-    hass.device_registry.async_update_device.assert_not_called()
+    hass.device_registry.async_remove_device.assert_not_called()
     assert entry.runtime_data.cameras == []
 
 

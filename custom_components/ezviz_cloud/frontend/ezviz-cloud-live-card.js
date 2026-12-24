@@ -479,12 +479,19 @@ class EzvizCloudLiveCard extends HTMLElement {
   }
 
   async _play() {
+    // Leaving the view stops the card; what this play was waiting for must not go on.
+    const play = (this._current = {});
     this._box.textContent = "";
     this._showProgress(2, "connecting");
     let auth;
     try {
-      auth = await this._hass.callWS({ type: "ezviz_cloud/token", serial: this._config.serial });
+      auth = await this._hass.callWS({
+        type: "ezviz_cloud/token",
+        serial: this._config.serial,
+        ...(this._rejected && { rejected_token: this._rejected }),
+      });
     } catch (err) {
+      if (this._current !== play) return;
       this._fail(
         err.code === "unauthorized"
           ? t(this._lang, "admin_only")
@@ -492,22 +499,26 @@ class EzvizCloudLiveCard extends HTMLElement {
       );
       return;
     }
-    if (auth.live_entity) return this._playEntity(auth);
+    if (this._current !== play) return;
+    this._rejected = null;
+    if (auth.live_entity) return this._playEntity(auth, play);
     // Record mode lives in the integration; an older integration just answers an error.
-    this._session = null;
+    let session = null;
     try {
-      ({ session_id: this._session } = await this._hass.callWS({
+      ({ session_id: session } = await this._hass.callWS({
         type: "ezviz_cloud/recording/start",
         serial: this._config.serial,
       }));
     } catch (err) {
-      this._session = null;
+      // Not in record mode.
     }
     // Left the view while asking: release the camera now instead of after the timeout.
-    if (!this.isConnected) {
-      this._finishRecording();
+    if (this._current !== play) {
+      if (session)
+        this._hass.callWS({ type: "ezviz_cloud/recording/stop", session_id: session }).catch(() => {});
       return;
     }
+    this._session = session;
     this._showProgress(10, "loading_player");
     const { serial, channel, max_seconds } = this._config;
     // Cameras with encryption off play without a code.
@@ -603,6 +614,8 @@ player.eventEmitter.on('message',(msg,type)=>{if(type==='fetchError')send({error
       // The player's own messages exist only in English and Chinese.
       else if ("error" in m) {
         const known = PLAYER_ERRORS.find(([re]) => re.test(m.error || ""));
+        // Watch live again: ask the integration for another token, not this one.
+        if (known?.[1] === "err_token") this._rejected = auth.access_token;
         this._fail(
           known
             ? t(this._lang, known[1])
@@ -631,7 +644,7 @@ player.eventEmitter.on('message',(msg,type)=>{if(type==='fetchError')send({error
 
   // EZVIZ app account: no token for the browser. Show the integration's live
   // camera (Home Assistant streams it), and record with its clip button.
-  async _playEntity(auth) {
+  async _playEntity(auth, play) {
     let live;
     try {
       const helpers = await window.loadCardHelpers();
@@ -643,10 +656,10 @@ player.eventEmitter.on('message',(msg,type)=>{if(type==='fetchError')send({error
         show_state: false,
       });
     } catch (err) {
-      this._fail(t(this._lang, "could_not_start", { msg: err.message || err }));
+      if (this._current === play) this._fail(t(this._lang, "could_not_start", { msg: err.message || err }));
       return;
     }
-    if (!this.isConnected) return;
+    if (this._current !== play) return;
     live.hass = this._hass;
     live.style.cssText = "position:absolute;inset:0";
     this._live = live;
@@ -818,9 +831,12 @@ player.eventEmitter.on('message',(msg,type)=>{if(type==='fetchError')send({error
     this._afterFlush = null;
     this._finishRecording();
     window.removeEventListener("message", this._onMessage);
+    this._current = null;
+    // Left while still connecting: the button must be back when the user returns.
+    const waiting = Boolean(this._overlay);
     this._hideProgress();
     this._setBadge(null);
-    if (this._config && (render || this._live || this._box?.querySelector("iframe"))) this._render(message);
+    if (this._config && (render || waiting || this._live || this._box?.querySelector("iframe"))) this._render(message);
   }
 }
 

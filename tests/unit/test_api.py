@@ -13,6 +13,7 @@ from custom_components.ezviz_cloud.api import (
     EzvizCloudApi,
     EzvizCloudAuthError,
     EzvizCloudError,
+    EzvizCloudTokenError,
 )
 
 
@@ -219,4 +220,24 @@ async def test_camera_keeps_its_channel_number() -> None:
 async def test_live_url_error_code_wins_over_a_url_in_the_body() -> None:
     api, _ = _api({"code": "60019", "msg": "nope", "data": {"url": "wss://h/live?x", "token": "t"}})
     with pytest.raises(EzvizCloudError, match="Live URL request failed: 60019 nope"):
+        await api.async_live_url("at.x", "BK1", 1, None)
+
+
+async def test_a_refused_token_has_its_own_error() -> None:
+    api, _ = _api({"code": "10002", "msg": "accessToken expired"})
+    with pytest.raises(EzvizCloudTokenError):
+        await api.async_get_cameras("at.x")
+    with pytest.raises(EzvizCloudTokenError):
+        await api.async_live_url("at.x", "BK1", 1, None)
+
+
+async def test_live_url_answer_that_is_not_json_is_a_generic_error() -> None:
+    api, _ = _api(bodies=[ValueError("not json")])  # type: ignore[list-item]
+    with pytest.raises(EzvizCloudError):
+        await api.async_live_url("at.x", "BK1", 1, None)
+
+
+async def test_live_url_answer_without_an_address_is_an_error() -> None:
+    api, _ = _api({"code": "200", "data": {}})
+    with pytest.raises(EzvizCloudError, match="no address"):
         await api.async_live_url("at.x", "BK1", 1, None)

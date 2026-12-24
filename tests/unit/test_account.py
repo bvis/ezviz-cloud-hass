@@ -14,12 +14,13 @@ from homeassistant.config_entries import ConfigEntryState
 from custom_components.ezviz_cloud import account
 from custom_components.ezviz_cloud.account import AppAccount, OpenPlatformAccount
 from custom_components.ezviz_cloud.api import Camera, EzvizCloudError
+from custom_components.ezviz_cloud.token import TokenManager
 
 CAM = Camera("BK1", 1, "Door", True)
 
 
 async def test_open_platform_lists_and_streams() -> None:
-    manager = MagicMock()
+    manager = TokenManager(MagicMock())
     manager.async_get_token = AsyncMock(return_value=MagicMock(token="at.x"))
     manager.api.async_get_cameras = AsyncMock(return_value=[CAM])
     manager.api.async_live_url = AsyncMock(return_value="wss://x/live?a=1")

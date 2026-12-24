@@ -54,7 +54,8 @@ class Account(Protocol):
 class OpenPlatformAccount:
     """An EZVIZ Open Platform app: token, camera list and ezopen live stream.
 
-    Requests to EZVIZ per stream: one ``live/url/ezopen`` plus the live WebSocket.
+    Requests to EZVIZ per stream: one ``live/url/ezopen`` plus the live WebSocket;
+    a token and one retry more when EZVIZ refuses the current token.
     """
 
     def __init__(self, hass: HomeAssistant, manager: TokenManager) -> None:
@@ -62,13 +63,13 @@ class OpenPlatformAccount:
         self.manager = manager
 
     async def async_cameras(self) -> list[Camera]:
-        token = await self.manager.async_get_token()
-        return await self.manager.api.async_get_cameras(token.token)
+        return await self.manager.async_call(self.manager.api.async_get_cameras)
 
     async def async_stream(self, camera: Camera, code: str | None) -> AsyncGenerator[bytes]:
-        token = await self.manager.async_get_token()
-        url = await self.manager.api.async_live_url(
-            token.token, camera.serial, camera.channel, code
+        url = await self.manager.async_call(
+            lambda token: self.manager.api.async_live_url(
+                token, camera.serial, camera.channel, code
+            )
         )
         async for data in async_iter_stream(async_get_clientsession(self._hass), url):
             yield data
