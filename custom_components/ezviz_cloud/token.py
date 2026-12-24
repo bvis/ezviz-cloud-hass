@@ -36,9 +36,10 @@ class TokenManager:
         ``rejected`` is a token EZVIZ just refused: it is not handed out again.
         """
         async with self._lock:
+            if self._token is not None and self._token.token == rejected:
+                self._token = None
             if (
                 self._token is None
-                or self._token.token == rejected
                 or self._token.expires_at - dt_util.utcnow() < TOKEN_RENEW_MARGIN
             ):
                 try:

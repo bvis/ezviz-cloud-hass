@@ -11,6 +11,7 @@ from homeassistant.util import dt as dt_util
 from custom_components.ezviz_cloud.api import (
     AccessToken,
     EzvizCloudAuthError,
+    EzvizCloudError,
     EzvizCloudTokenError,
 )
 from custom_components.ezviz_cloud.token import TokenManager
@@ -75,3 +76,13 @@ async def test_rejected_credentials_ask_the_user_again() -> None:
     with pytest.raises(EzvizCloudAuthError):
         await TokenManager(api, on_rejected).async_get_token()
     on_rejected.assert_called_once_with()
+
+
+async def test_a_refused_token_is_forgotten_even_when_no_other_comes() -> None:
+    later = dt_util.utcnow() + timedelta(days=6)
+    manager, api = _manager(AccessToken("at.1", later))
+    await manager.async_get_token()
+    api.async_get_token.side_effect = [EzvizCloudError("down"), AccessToken("at.2", later)]
+    with pytest.raises(EzvizCloudError):
+        await manager.async_get_token(rejected="at.1")
+    assert (await manager.async_get_token()).token == "at.2"

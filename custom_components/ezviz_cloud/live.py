@@ -96,6 +96,7 @@ class LiveStream:
         self._readers: dict[asyncio.Queue[_Item], int | None] = {}
         self._task: asyncio.Task[None] | None = None
         self._linger: asyncio.TimerHandle | None = None
+        self._closes = 0  # times it was closed on purpose
         self._cooldown_until = 0.0
         # Whether the current open has handed a keyframe to its readers.
         self._video = False
@@ -132,7 +133,10 @@ class LiveStream:
         if (closing := self._task) is not None and closing.cancelling():
             # The last reader left and the stream is on its way out, which can take
             # seconds: joining it would end this reader too. Open a new one after it.
+            closes = self._closes
             await asyncio.wait({closing})
+            if self._closes != closes:
+                return  # closed on purpose meanwhile, like any other reader's
         if loop.time() < self._cooldown_until:
             raise EzvizCloudCooldownError("The camera did not stream a moment ago; try again later")
         queue: asyncio.Queue[_Item] = asyncio.Queue()
@@ -188,6 +192,7 @@ class LiveStream:
                 await task
             # A task cancelled before it ran never told its readers.
             self._task = None
+            self._closes += 1
             for queue in self._readers:
                 queue.put_nowait(None)
 
