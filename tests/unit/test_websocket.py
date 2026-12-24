@@ -45,7 +45,10 @@ async def _call(  # type: ignore[no-untyped-def]
     hass.config_entries.async_entries.return_value = entries
     connection = MagicMock()
     connection.user.is_admin = admin
-    handler(hass, connection, {"id": 1, **msg})
+    # Through the command's schema, as Home Assistant does: a key it lacks is refused.
+    # A command that takes nothing but its type has no schema to check.
+    msg = {"id": 1, "type": handler._ws_command, **msg}
+    handler(hass, connection, handler._ws_schema(msg) if handler._ws_schema else msg)
     await hass.async_create_background_task.call_args.args[0]
     return connection
 
@@ -70,7 +73,7 @@ async def test_picks_requested_entry() -> None:
     second.runtime_data.account.manager.async_get_token.assert_awaited_once()
 
 
-async def test_a_token_the_player_was_refused_is_not_handed_out_again() -> None:
+async def test_a_token_the_player_was_refused_is_asked_for_again() -> None:
     entry = _entry("a")
     await _call([entry], {"rejected_token": "at.old"})
     entry.runtime_data.account.manager.async_get_token.assert_awaited_once_with(rejected="at.old")

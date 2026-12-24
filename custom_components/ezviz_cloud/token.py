@@ -33,7 +33,8 @@ class TokenManager:
     async def async_get_token(self, *, rejected: str | None = None) -> AccessToken:
         """Return a token valid for at least TOKEN_RENEW_MARGIN.
 
-        ``rejected`` is a token EZVIZ just refused: it is not handed out again.
+        ``rejected`` is a token EZVIZ just refused: the cached copy is dropped and
+        EZVIZ is asked again (it may answer with the same one).
         """
         async with self._lock:
             if self._token is not None and self._token.token == rejected:
