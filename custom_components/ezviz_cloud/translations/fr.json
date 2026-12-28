@@ -199,8 +199,8 @@
   },
   "issues": {
     "wrong_code": {
-      "title": "Le code enregistré pour {name} ne déchiffre pas sa vidéo",
-      "description": "La vidéo de {name} ({serial}) est illisible avec le code de vérification enregistré, il n'y a donc pas d'image.\n\nOuvrez l'intégration EZVIZ Cloud, appuyez sur **Configurer** → **Codes de vérification** et saisissez à nouveau le code : les six lettres majuscules de l'étiquette de la caméra, ou le mot de passe de chiffrement si vous l'avez changé dans l'application EZVIZ (majuscules et minuscules comptent).\n\nCe message disparaît dès que le code est modifié ou que la vidéo est lisible. Si vous êtes sûr du code, ouvrez un ticket en indiquant le modèle de la caméra."
+      "title": "La vidéo de {name} ne peut pas être déchiffrée",
+      "description": "La vidéo de {name} ({serial}) est illisible avec le code de vérification enregistré, il n'y a donc pas d'image. Le plus souvent, le code est incorrect, mais certains modèles chiffrent leur vidéo d'une manière que cette intégration ne sait pas encore lire.\n\nOuvrez l'intégration EZVIZ Cloud, appuyez sur **Configurer** → **Codes de vérification** et saisissez à nouveau le code : les six lettres majuscules de l'étiquette de la caméra, ou le mot de passe de chiffrement si vous l'avez changé dans l'application EZVIZ (majuscules et minuscules comptent).\n\nCe message disparaît dès que le code est modifié ou que la vidéo est lisible. Si vous êtes sûr du code, ouvrez un ticket en indiquant le modèle de la caméra."
     }
   }
 }

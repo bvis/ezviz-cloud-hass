@@ -199,8 +199,8 @@
   },
   "issues": {
     "wrong_code": {
-      "title": "O código salvo para {name} não decifra o vídeo",
-      "description": "O vídeo de {name} ({serial}) não pode ser lido com o código de verificação salvo, por isso não há imagem.\n\nAbra a integração EZVIZ Cloud, clique em **Configurar** → **Códigos de verificação** e digite o código de novo: as seis letras maiúsculas da etiqueta da câmera, ou a senha de criptografia se você a alterou no app EZVIZ (maiúsculas e minúsculas contam).\n\nEste aviso desaparece quando o código é alterado ou quando o vídeo pode ser lido. Se você tem certeza de que o código está certo, abra uma issue com o modelo da câmera."
+      "title": "Não é possível decifrar o vídeo de {name}",
+      "description": "O vídeo de {name} ({serial}) não pode ser lido com o código de verificação salvo, por isso não há imagem. Normalmente o código está errado, mas alguns modelos criptografam o vídeo de uma forma que esta integração ainda não sabe ler.\n\nAbra a integração EZVIZ Cloud, clique em **Configurar** → **Códigos de verificação** e digite o código de novo: as seis letras maiúsculas da etiqueta da câmera, ou a senha de criptografia se você a alterou no app EZVIZ (maiúsculas e minúsculas contam).\n\nEste aviso desaparece quando o código é alterado ou quando o vídeo pode ser lido. Se você tem certeza de que o código está certo, abra uma issue com o modelo da câmera."
     }
   }
 }
