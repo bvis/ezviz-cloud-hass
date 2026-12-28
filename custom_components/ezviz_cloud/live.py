@@ -87,11 +87,14 @@ class LiveStream:
         camera: Camera,
         code: Callable[[], str | None],
         token: str | None = None,
+        on_code_checked: Callable[[bool], None] | None = None,
     ) -> None:
         self._hass = hass
         self._account = account
         self.camera = camera
         self._code = code
+        # Told at each open whether the video can be read with the saved code.
+        self._on_code_checked = on_code_checked
         # Each reader with the video track it wants: None follows ``track``,
         # OTHER_TRACK takes the other one.
         self._readers: dict[asyncio.Queue[_Item], int | None] = {}
@@ -280,7 +283,7 @@ class LiveStream:
                             decrypt_packs, [p for p, _ in kept], code, packs.codec, header
                         )
                         if code and not checked:
-                            unused = self._code_unused(kept, clear, packs.codec)
+                            unused = self._code_unused(kept, clear, packs.codec, code)
                             checked = unused is not None
                             if unused:
                                 code, clear = None, [p for p, _ in kept]
@@ -315,7 +318,7 @@ class LiveStream:
                 queue.put_nowait(end)
 
     def _code_unused(
-        self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str
+        self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str, code: str
     ) -> bool | None:
         """Try the code against a keyframe; True when the video needs none.
 
@@ -339,6 +342,9 @@ class LiveStream:
                 "yes" if sent else "no",
                 "yes" if fits else "no",
             )
+            # A code changed while this one was being tried says nothing about the new one.
+            if self._on_code_checked is not None and self._code() == code:
+                self._on_code_checked(bool(sent or fits))
             if sent and not fits:
                 self._warn_once(
                     "%s (%s) sends video that is not encrypted, so the verification code "

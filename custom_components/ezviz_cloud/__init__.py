@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
@@ -45,7 +46,9 @@ from .const import (
     MODE_VIEW,
     PLAYER_URL,
     REGIONS,
+    TROUBLESHOOTING_URL,
     signal_recorded,
+    wrong_code_issue,
 )
 from .live import LiveStream, LiveStreamView
 from .recording import RecordingSessions, RecordingStore, RecordingUploadView
@@ -195,8 +198,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) -
             code: str | None = entry.options.get(CONF_CODES, {}).get(serial)
             return code
 
+        def _on_code_checked(readable: bool, camera: Camera = camera) -> None:
+            if readable:
+                ir.async_delete_issue(hass, DOMAIN, wrong_code_issue(entry.entry_id, camera.serial))
+                return
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                wrong_code_issue(entry.entry_id, camera.serial),
+                is_fixable=False,
+                learn_more_url=TROUBLESHOOTING_URL,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key="wrong_code",
+                translation_placeholders={"name": camera.name, "serial": camera.serial},
+            )
+
         entry.runtime_data.streams[camera.serial] = LiveStream(
-            hass, account, camera, _code, stream_token
+            hass, account, camera, _code, stream_token, _on_code_checked
         )
     # 0.10.0 gave each device the official ezviz integration's identifier too, to
     # share its device; Home Assistant keeps devices per integration, so drop it.
@@ -253,3 +271,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) 
     for stream in entry.runtime_data.streams.values():
         await stream.async_close()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) -> None:
+    """Drop the wrong-code repairs of a deleted account.
+
+    Not done on unload: a reload would bring back a repair the user ignored.
+    """
+    for serial in entry.options.get(CONF_CODES, {}):
+        ir.async_delete_issue(hass, DOMAIN, wrong_code_issue(entry.entry_id, serial))

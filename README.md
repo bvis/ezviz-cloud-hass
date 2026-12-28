@@ -41,6 +41,7 @@ Any camera the EZVIZ Open Platform can play should work. Tested so far:
 | HP2 (`CS-HP2-R100-6E2WB-GR`) | Battery smart peephole, no RTSP, H.265 | Live view (card and live camera), recordings, *Capture photo* and *Record clip* work, wakes from sleep, encryption on |
 | CP2 | Smart peephole | Live view in the card works ([#25](https://github.com/bvis/ezviz-cloud-hass/issues/25)) |
 | CP4 (`CS-CP4`, 2WPFBS, 2MP) | Smart peephole | Live view in the card works ([#26](https://github.com/bvis/ezviz-cloud-hass/issues/26)) |
+| CP4 Pro (`CS-CP4-R300-6Q6FW`, 6MP) | Smart peephole, H.265 | Live camera and *Capture photo* work ([#70](https://github.com/bvis/ezviz-cloud-hass/issues/70)) |
 | CPD5 | Doorbell | Loads and live view works ([#50](https://github.com/bvis/ezviz-cloud-hass/issues/50)) |
 | EB8 4G (`CS-EB8-R100-1K3FL4GA`) | Battery 4G camera, H.265 | *Capture photo* works on the first try, also in power save mode ([#53](https://github.com/bvis/ezviz-cloud-hass/issues/53)) |
 | HB90 | Battery camera with two lenses | Both lenses live at once with *Video track* 1 and *Live, other lens* ([#37](https://github.com/bvis/ezviz-cloud-hass/issues/37)) |
@@ -361,7 +362,7 @@ On the EZVIZ app account, the same server-side path reads the camera's live stre
 | The card says "Couldn't load the EZVIZ player" | The player comes from Home Assistant. When Home Assistant is on a local address, Chrome asks once whether the page may reach devices on your local network: allow it. If you denied it, allow it again from the padlock next to the address. A reverse proxy that caches assets can also keep an error from a Home Assistant restart: turn that cache off for Home Assistant. |
 | The card isn't in the card picker | Hard-refresh the browser (the card is loaded once per page load). |
 | *Capture photo* or *Record clip* fails with "No video received; the camera may be asleep" | The camera didn't answer within 20 seconds. Check it's online in the EZVIZ app and press again. |
-| *Capture photo* fails with "Could not decode a keyframe" | Usually a wrong verification code: check it under Configure. If the code is right, please open an issue with the camera model. |
+| *Capture photo* fails with "Could not decode a keyframe", or Settings → Repairs says the saved code doesn't decrypt the video | Usually a wrong verification code: check it under Configure. If the code is right, please open an issue with the camera model. |
 | A capture fails with "The stream ended before its first keyframe" | The camera stopped streaming after a couple of seconds. Press again; if it keeps happening, please open an issue with the camera model. |
 | A capture or the live camera fails with "Stream error 5405" | The camera didn't answer the cloud. Some battery cameras refuse a new stream for a few minutes after the last one, or need waking by hand: wake it and try again. |
 | Everything worked for months, then every stream fails (for example "Stream error 5411" or "No permission to view the current device") | EZVIZ's free developer plan has probably ended (120 days after you registered). Check your plan in the developer console. |

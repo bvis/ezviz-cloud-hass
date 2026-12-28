@@ -459,3 +459,24 @@ async def test_reconfigure_refuses_an_account_another_entry_has() -> None:
     with pytest.raises(AbortFlow, match="already_configured"):
         await flow.async_step_app_account({"account": "me@x"})
     flow.async_update_reload_and_abort.assert_not_called()
+
+
+@pytest.mark.parametrize(("code", "gone"), [("NEWCOD", True), ("", True), ("WRONG1", False)])
+async def test_saving_a_code_drops_its_repair(code: str, gone: bool) -> None:
+    flow = _options_flow()
+    fails = EzvizCloudDecodeError("x") if code == "WRONG1" else None
+    p_grab, p_stream, _ = _check(flow, AsyncMock(side_effect=fails))
+    with (
+        p_grab,
+        p_stream as stream_cls,
+        patch("custom_components.ezviz_cloud.config_flow.ir.async_delete_issue") as delete,
+    ):
+        await flow.async_step_codes({"serial": "BK1", "code": code})
+    if gone:
+        delete.assert_called_once_with(
+            flow.hass, "ezviz_cloud", f"wrong_code_{flow.config_entry.entry_id}_BK1"
+        )
+    else:
+        delete.assert_not_called()
+    # Trying a code out never raises a repair about it.
+    assert all(len(c.args) == 4 and not c.kwargs for c in stream_cls.call_args_list)

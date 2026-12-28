@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,6 +12,7 @@ import pytest
 from aiohttp import web
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
 from custom_components import ezviz_cloud
@@ -274,3 +276,58 @@ async def test_setup_entry_keeps_the_stream_token_across_restarts() -> None:
     hass, entry = await _setup_entry(options={"stream_token": "kept"})
     hass.config_entries.async_update_entry.assert_not_called()
     assert {s.token for s in entry.runtime_data.streams.values()} == {"kept"}
+
+
+def _issues(hass: MagicMock) -> ir.IssueRegistry:
+    """Home Assistant's own repairs registry, without its file."""
+    registry = hass.data[ir.DATA_REGISTRY] = ir.IssueRegistry(hass)
+    registry._store = MagicMock()
+    return registry
+
+
+async def test_a_code_that_does_not_fit_shows_a_repair_until_the_video_reads() -> None:
+    hass, entry = await _setup_entry(options={"codes": {"BK1": "WRONG1", "BK2": "OTHER2"}})
+    registry = _issues(hass)
+    streams = entry.runtime_data.streams
+    for stream in streams.values():
+        stream._on_code_checked(False)
+    assert {i for _, i in registry.issues} == {"wrong_code_this_BK1", "wrong_code_this_BK2"}
+    issue = registry.async_get_issue("ezviz_cloud", "wrong_code_this_BK1")
+    assert issue is not None
+    assert issue.translation_placeholders == {
+        "name": streams["BK1"].camera.name,
+        "serial": "BK1",
+    }
+    # Only the camera whose video reads again loses its repair.
+    streams["BK1"]._on_code_checked(True)
+    assert {i for _, i in registry.issues} == {"wrong_code_this_BK2"}
+
+
+async def test_an_ignored_repair_stays_ignored_until_the_entry_is_removed() -> None:
+    hass, entry = await _setup_entry(options={"codes": {"BK1": "WRONG1"}})
+    registry = _issues(hass)
+    told = entry.runtime_data.streams["BK1"]._on_code_checked
+    told(False)
+    with patch("homeassistant.helpers.issue_registry.ha_version", "2026.12.0"):
+        registry.async_ignore("ezviz_cloud", "wrong_code_this_BK1", True)
+    hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
+    await ezviz_cloud.async_unload_entry(hass, entry)
+    told(False)  # opened again after a reload, still with the same code
+    issue = registry.async_get_issue("ezviz_cloud", "wrong_code_this_BK1")
+    assert issue is not None
+    assert issue.dismissed_version
+    # Another account that lists the same camera leaves this one's repair alone.
+    other = MagicMock(entry_id="other", options=entry.options)
+    await ezviz_cloud.async_remove_entry(hass, other)
+    assert registry.issues
+    await ezviz_cloud.async_remove_entry(hass, entry)
+    assert not registry.issues
+
+
+@pytest.mark.parametrize(
+    "path", sorted((Path(ezviz_cloud.__file__).parent / "translations").glob("*.json"))
+)
+def test_the_repair_text_uses_only_what_it_is_given(path: Path) -> None:
+    text = json.loads(path.read_text())["issues"]["wrong_code"]
+    assert "Door" in text["title"].format(name="Door", serial="BK1")
+    assert "Door (BK1)" in text["description"].format(name="Door", serial="BK1")

@@ -196,5 +196,11 @@
     "invalid_auth": {
       "message": "EZVIZ ha rebutjat l'AppKey/AppSecret: {error}"
     }
+  },
+  "issues": {
+    "wrong_code": {
+      "title": "No es pot desxifrar el vídeo de {name}",
+      "description": "El vídeo de {name} ({serial}) no es pot llegir amb el codi de verificació desat, així que no hi ha imatge. El més habitual és que el codi no sigui el correcte, però alguns models xifren el vídeo d'una manera que aquesta integració encara no sap llegir.\n\nObre la integració EZVIZ Cloud, prem **Configura** → **Codis de verificació** i torna a escriure el codi: les sis lletres majúscules de l'etiqueta de la càmera, o la contrasenya de xifratge si l'has canviat a l'app d'EZVIZ (majúscules i minúscules compten).\n\nAquest avís desapareix quan canvies el codi o quan el vídeo es pot llegir. Si tens clar que el codi és correcte, obre una incidència indicant el model de la càmera."
+    }
   }
 }

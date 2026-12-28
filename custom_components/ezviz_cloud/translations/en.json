@@ -196,5 +196,11 @@
     "invalid_auth": {
       "message": "EZVIZ rejected the AppKey/AppSecret: {error}"
     }
+  },
+  "issues": {
+    "wrong_code": {
+      "title": "The video of {name} can't be decrypted",
+      "description": "The video of {name} ({serial}) can't be read with the verification code saved for it, so there is no picture. Usually the code is wrong, but some models encrypt their video in a way this integration can't read yet.\n\nOpen the EZVIZ Cloud integration, press **Configure** → **Verification codes** and type the code again: the six capital letters on the camera's label, or the encryption password if you changed it in the EZVIZ app (upper and lower case matter).\n\nThis message goes away once the code is changed or the video can be read. If you're sure the code is right, please open an issue with the camera model."
+    }
   }
 }

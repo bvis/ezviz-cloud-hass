@@ -88,3 +88,13 @@ def signal_recorded(serial: str) -> str:
 
 # Shared by every entry: the upload view and the websocket commands find sessions here.
 DATA_RECORDER: HassKey[RecordingSessions] = HassKey(DOMAIN)
+
+TROUBLESHOOTING_URL: Final = "https://github.com/bvis/ezviz-cloud-hass#troubleshooting"
+
+
+def wrong_code_issue(entry_id: str, serial: str) -> str:
+    """Id of the repair shown while a camera's saved code doesn't decrypt its video.
+
+    Two accounts can list the same camera, each with its own saved code.
+    """
+    return f"wrong_code_{entry_id}_{serial}"

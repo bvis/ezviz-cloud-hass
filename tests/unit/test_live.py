@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import logging
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -41,10 +41,12 @@ def _hass() -> MagicMock:
     return hass
 
 
-def _stream(code: str | None = None) -> LiveStream:
+def _stream(
+    code: str | None = None, on_code_checked: Callable[[bool], None] | None = None
+) -> LiveStream:
     account = MagicMock()
     account.async_stream = lambda camera, code: _Upstream.current(camera, code)
-    return LiveStream(_hass(), account, CAM, lambda: code)
+    return LiveStream(_hass(), account, CAM, lambda: code, on_code_checked=on_code_checked)
 
 
 class _Upstream:
@@ -454,6 +456,50 @@ async def test_an_encrypted_nal_header_is_found_at_the_first_keyframe(
     assert "0 clear NAL header bytes" in caplog.text
     assert "as sent: no, after decrypting with the code: yes" in caplog.text
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+
+
+@pytest.mark.parametrize(
+    ("sent", "decrypted", "readable"),
+    [
+        (NOISE_SET, NOISE_SET, [False]),  # wrong code
+        (NOISE_SET, CLEAR_SET, [True]),  # right code
+        (CLEAR_SET, NOISE_SET, [True]),  # not encrypted: it plays without the code
+        (b"no parameter set", b"no parameter set", []),  # nothing to judge by
+    ],
+)
+async def test_each_open_tells_whether_the_video_can_be_read(
+    upstream: _Upstream, sent: bytes, decrypted: bytes, readable: list[bool]
+) -> None:
+    told: list[bool] = []
+    stream = _stream("CODE", told.append)
+    with patch.object(
+        live, "decrypt_packs", lambda packs, *_: [p.replace(sent, decrypted) for p in packs]
+    ):
+        await _first_frame(stream, upstream, IMKH + _gop(b"stale") + _gop(sent) + PACK)
+    assert told == readable
+
+
+async def test_a_code_changed_while_it_was_tried_is_not_told(upstream: _Upstream) -> None:
+    told: list[bool] = []
+    stream = _stream("OLD", told.append)
+
+    def decrypt(
+        packs: list[bytes], code: str | None, codec: str, header: int | None = None
+    ) -> list[bytes]:
+        stream._code = lambda: None  # removed in the options meanwhile
+        return packs
+
+    with patch.object(live, "decrypt_packs", decrypt):
+        await _first_frame(stream, upstream, IMKH + _gop(b"stale") + _gop(NOISE_SET) + PACK)
+    assert told == []
+
+
+async def test_without_a_code_nothing_is_told(upstream: _Upstream) -> None:
+    told: list[bool] = []
+    await _first_frame(
+        _stream(None, told.append), upstream, IMKH + _gop(b"stale") + _gop(NOISE_SET) + PACK
+    )
+    assert told == []
 
 
 async def test_a_reader_that_falls_behind_is_dropped(

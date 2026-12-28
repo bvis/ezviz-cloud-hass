@@ -19,6 +19,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import AbortFlow
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError, get_url
 from homeassistant.helpers.selector import (
@@ -53,6 +54,7 @@ from .const import (
     DEFAULT_RETENTION_DAYS,
     DOMAIN,
     REGIONS,
+    wrong_code_issue,
 )
 from .live import LiveStream, async_grab_jpeg
 from .snapshot import EzvizCloudDecodeError
@@ -256,6 +258,12 @@ class EzvizCloudOptionsFlow(OptionsFlow):
                     codes[user_input[CONF_SERIAL]] = code
                 else:
                     codes.pop(user_input[CONF_SERIAL], None)
+                # The next time the camera streams it comes back if this one doesn't fit either.
+                ir.async_delete_issue(
+                    self.hass,
+                    DOMAIN,
+                    wrong_code_issue(self.config_entry.entry_id, user_input[CONF_SERIAL]),
+                )
                 return self.async_create_entry(
                     data={**self.config_entry.options, CONF_CODES: codes}
                 )
