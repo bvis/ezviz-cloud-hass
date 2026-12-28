@@ -215,6 +215,7 @@ _RTP_SOURCE = b"\x55\x66\x77\x88"  # the fixed RTP source id these cameras send
 _RTP_VIDEO_PT = 96  # used when the stream doesn't say which payload type is video
 _RTP_DESCRIPTOR_PROFILE = 0x0001  # audio packets carry other extensions (0x4000), not descriptors
 _PES_CHUNK = 60_000
+_AES_BLOCK = 16  # a NAL unit shorter than one block is sent unencrypted
 _PTS_START = 90_000  # one second in, so the first picture never sits at zero
 
 
@@ -226,6 +227,10 @@ class RtpToPs:
     its codec. Only extensions of profile 0x0001 hold descriptors, and H.264 and
     H.265 always use a dynamic payload type (96-127); anything else is ignored.
     Audio and the other payload types are dropped.
+
+    Some H.264 cameras (the TY1) put one more header byte in front of every NAL
+    unit and encrypt the unit behind it, its own header included. That byte is
+    dropped, so the pack holds the units as the camera encrypted them.
     """
 
     def __init__(self) -> None:
@@ -234,6 +239,7 @@ class RtpToPs:
         self.payload_types: dict[int, int] = {}
         self.dropped = 0
         self.descriptor = b""  # the first descriptor extension, for the debug log
+        self.wrapped: bool | None = None  # H.264: an extra header byte before each NAL unit
         self._nals: list[bytes] = []
         self._ts: int | None = None
         self._t0: int | None = None
@@ -250,7 +256,8 @@ class RtpToPs:
         types = ", ".join(f"{pt}: {n}" for pt, n in sorted(self.payload_types.items()))
         return (
             f"RTP payload types {{{types}}}, video {self.video_pt} {self.codec}, "
-            f"{self.dropped} fragments dropped, descriptor {self.descriptor.hex() or 'none'}"
+            f"{self.dropped} fragments dropped, wrapped {self.wrapped}, "
+            f"descriptor {self.descriptor.hex() or 'none'}"
         )
 
     def feed(self, data: bytes) -> bytes:
@@ -341,6 +348,10 @@ class RtpToPs:
         pts = _PTS_START + ((self._ts - self._t0) & 0xFFFFFFFF)
         types = {(n[0] >> 1) & 0x3F if self.codec == "hevc" else n[0] & 0x1F for n in nals}
         key = bool(types & ({16, 17, 18, 19, 20, 21, 32} if self.codec == "hevc" else {5, 7}))
+        if self.wrapped is None and self.codec == "h264" and 7 in types:
+            self.wrapped = _h264_wrapped(nals)
+        if self.wrapped:
+            nals = [n[1:] for n in nals if len(n) > 1]
         out = bytearray(_pack_header(pts))
         if key:
             stream_type = 0x24 if self.codec == "hevc" else 0x1B
@@ -355,6 +366,22 @@ class RtpToPs:
                 out += _pes_packet(unit[i : i + _PES_CHUNK], pts if first else None)
                 first = False
         return bytes(out)
+
+
+def _h264_wrapped(nals: list[bytes]) -> bool:
+    """Whether these NAL units of an H.264 keyframe sit behind an extra header byte.
+
+    A sequence parameter set that reads as sent is not wrapped. One that reads
+    one byte further on is. Encrypted, neither reads; then the picture one tells:
+    too short to be encrypted, it shows its own header behind the extra byte.
+    """
+    sps = next((n for n in nals if n[0] & 0x1F == 7 and len(n) > 3), None)
+    if sps is None or (sps[1] in _H264_PROFILES and not sps[2] & 0x03):
+        return False
+    if sps[1] & 0x9F == 7 and sps[2] in _H264_PROFILES and not sps[3] & 0x03:
+        return True
+    pps = next((n for n in nals if n[0] & 0x1F == 8), None)
+    return pps is not None and 1 < len(pps) <= _AES_BLOCK and pps[1] & 0x9F == 8
 
 
 def _guess_codec(p: bytes) -> str | None:
@@ -455,7 +482,9 @@ def keep_video(pack: bytes, stream_id: int) -> bytes:
     return bytes(out)
 
 
-def decrypt_packs(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+def decrypt_packs(
+    packs: list[bytes], code: str | None, codec: str, header: int | None = None
+) -> list[bytes]:
     """Decrypt whole packs in one go, then cut them back apart. Blocking (CPU-bound).
 
     Decryption keeps every byte in place, and no NAL unit spans two packs, so
@@ -463,7 +492,7 @@ def decrypt_packs(packs: list[bytes], code: str | None, codec: str) -> list[byte
     """
     if not code:
         return packs
-    clear = _decrypt(b"".join(packs), code, codec)
+    clear = _decrypt(b"".join(packs), code, codec, header)
     out, pos = [], 0
     for pack in packs:
         out.append(clear[pos : pos + len(pack)])
@@ -559,15 +588,36 @@ async def _ffmpeg(ffmpeg_bin: str, ps: bytes, *output: str) -> tuple[bytes, str]
     return out, err.decode(errors="replace").strip()
 
 
-def _decrypt(ps: bytes, code: str, codec: str) -> bytes:
+def nal_header_size(pack: bytes, code: str, codec: str) -> int:
+    """How many bytes of each NAL header a keyframe ``pack`` leaves in the clear.
+
+    Two in H.265, one in H.264; some H.264 cameras (the DB1 doorbell) encrypt the
+    header too, and then it is none. pyezvizapi tells the two H.264 layouts apart
+    by trying the code on the headers; a wrong code reads as the usual layout.
+    """
+    if codec != "h264":
+        return 2
+    try:
+        from pyezvizapi import (  # type: ignore[attr-defined]
+            detect_hikvision_ps_video_nalu_header_size as detect,
+        )
+    except ImportError:  # pyezvizapi 1.x
+        return 1
+    return 0 if detect(pack, code, default=1) == 0 else 1
+
+
+def _decrypt(ps: bytes, code: str, codec: str, header: int | None = None) -> bytes:
     """Decrypt the encrypted NAL bodies with the verification code (pyezvizapi).
 
-    The NAL header stays in the clear: two bytes in H.265, one in H.264.
+    ``header`` is the size of the NAL header left in the clear (see
+    ``nal_header_size``); by default two bytes in H.265, one in H.264.
     """
     # Top-level name: 1.x keeps it in cloud_stream/stream, 2.x in streaming.media
     from pyezvizapi import decrypt_hikvision_ps_video  # type: ignore[attr-defined]
 
-    return decrypt_hikvision_ps_video(ps, code, nalu_header_size=1 if codec == "h264" else 2)
+    if header is None:
+        header = 1 if codec == "h264" else 2
+    return decrypt_hikvision_ps_video(ps, code, nalu_header_size=header)
 
 
 def _psm_video_codec(psm: bytes) -> str | None:

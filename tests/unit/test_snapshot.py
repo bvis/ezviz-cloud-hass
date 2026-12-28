@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import inspect
 import json
+import sys
+import types
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
@@ -22,6 +24,7 @@ from custom_components.ezviz_cloud.snapshot import (
     async_ps_to_mp4,
     decrypt_packs,
     keep_video,
+    nal_header_size,
     parameter_set_reads,
 )
 
@@ -136,7 +139,7 @@ def test_decrypt_packs_decrypts_together_and_cuts_back(monkeypatch: pytest.Monke
     calls = []
     monkeypatch.setattr(
         "custom_components.ezviz_cloud.snapshot._decrypt",
-        lambda ps, code, codec: calls.append((ps, code, codec)) or ps.upper(),
+        lambda ps, code, codec, header: calls.append((ps, code, codec)) or ps.upper(),
     )
     assert decrypt_packs([b"ab", b"cde"], "KEY", "h264") == [b"AB", b"CDE"]
     assert calls == [(b"abcde", "KEY", "h264")]
@@ -318,6 +321,56 @@ def test_decrypt_uses_pyezvizapi(monkeypatch: pytest.MonkeyPatch, codec: str, he
     assert _decrypt(b"ps-", "KEY", codec) == b"ps-KEY" + bytes([header])
 
 
+def test_decrypt_passes_the_header_size_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    sizes: list[int] = []
+
+    def decrypt(ps: bytes, code: str, nalu_header_size: int) -> bytes:
+        sizes.append(nalu_header_size)
+        return ps.upper()
+
+    monkeypatch.setattr("pyezvizapi.decrypt_hikvision_ps_video", decrypt)
+    assert _decrypt(b"ps-", "KEY", "h264", 0) == b"PS-"
+    assert decrypt_packs([b"ps-"], "KEY", "h264", 0) == [b"PS-"]
+    assert sizes == [0, 0]  # not the one byte H.264 gets by default
+
+
+@pytest.mark.parametrize(
+    ("codec", "detected", "size"),
+    [("h264", 0, 0), ("h264", 1, 1), ("h264", 2, 1), ("hevc", 0, 2)],
+)
+def test_nal_header_size_asks_pyezvizapi_for_h264_only(
+    monkeypatch: pytest.MonkeyPatch, codec: str, detected: int, size: int
+) -> None:
+    """Only an H.264 header that the code decrypts counts as encrypted; H.265 is left alone."""
+    calls = []
+
+    def detect(data: bytes, key: str, *, default: int) -> int:
+        calls.append((data, key, default))
+        return detected
+
+    monkeypatch.setattr("pyezvizapi.detect_hikvision_ps_video_nalu_header_size", detect)
+    assert nal_header_size(b"pack", "KEY", codec) == size
+    assert calls == ([(b"pack", "KEY", 1)] if codec == "h264" else [])
+
+
+def test_nal_header_size_without_the_detection_keeps_the_clear_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """pyezvizapi 1.x has no detection: H.264 is read the way it always was."""
+    monkeypatch.setitem(sys.modules, "pyezvizapi", types.ModuleType("pyezvizapi"))
+    assert nal_header_size(b"pack", "KEY", "h264") == 1
+
+
+def test_pyezvizapi_still_has_the_detection_we_call() -> None:
+    from pyezvizapi import detect_hikvision_ps_video_nalu_header_size
+
+    params = inspect.signature(detect_hikvision_ps_video_nalu_header_size).parameters
+    assert "default" in params
+    assert len([p for p in params.values() if p.default is p.empty]) == 2
+    # Nothing to go by in a pack without video: the default comes back.
+    assert detect_hikvision_ps_video_nalu_header_size(b"", "KEY", default=1) == 1
+
+
 def test_pyezvizapi_still_has_the_decrypt_we_call() -> None:
     from pyezvizapi import decrypt_hikvision_ps_video
 
@@ -328,7 +381,8 @@ def test_pyezvizapi_still_has_the_decrypt_we_call() -> None:
 
 def test_decrypt_packs_cuts_three_packs_back_in_place(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "custom_components.ezviz_cloud.snapshot._decrypt", lambda ps, code, codec: ps.upper()
+        "custom_components.ezviz_cloud.snapshot._decrypt",
+        lambda ps, code, codec, header: ps.upper(),
     )
     assert decrypt_packs([b"ab", b"cde", b"f", b"gh"], "KEY", "h264") == [
         b"AB",
@@ -584,6 +638,63 @@ def test_rtp_closes_a_picture_when_the_timestamp_moves_on() -> None:
     assert rtp.feed(_rtp(IDR, marker=False)) == b""
     out = rtp.feed(_rtp(P_FRAME, seq=2, ts=6000, marker=False))
     assert _rtp_nals(out) == [IDR]
+
+
+# H.264 as the TY1 sends it: one extra header byte, then the unit as the camera encrypted it.
+WRAPPED_SPS = b"\x67" + bytes.fromhex("9a41f20c5b7e13d8a6044fe19c2b7d30") + b"\x11\x22"
+WRAPPED_PPS = b"\x68\x68\xee\x3c\x80"  # too short to encrypt: its own header shows
+
+
+def _h264_keyframe(rtp: RtpToPs, sps: bytes, pps: bytes, idr: bytes) -> bytes:
+    """Feed a keyframe: the parameter sets whole, the picture in two fragments."""
+    out = rtp.feed(_rtp(sps, marker=False))
+    out += rtp.feed(_rtp(pps, seq=2, marker=False))
+    out += rtp.feed(_rtp(b"\x7c\x85" + idr[1:3], seq=3, marker=False))
+    return out + rtp.feed(_rtp(b"\x7c\x45" + idr[3:], seq=4))
+
+
+def test_rtp_drops_the_extra_header_byte_before_each_encrypted_h264_unit() -> None:
+    rtp = RtpToPs()
+    idr = b"\x65\x3b\x90\x17\xc4\x5e"
+    out = _h264_keyframe(rtp, WRAPPED_SPS, WRAPPED_PPS, idr)
+    assert rtp.wrapped is True
+    assert b"\x00\x00\x01\xbc" in out  # still a keyframe: the extra byte says what the unit is
+    assert _rtp_nals(out) == [WRAPPED_SPS[1:], WRAPPED_PPS[1:], idr[1:]]
+    assert "wrapped True" in rtp.summary()
+    later = rtp.feed(_rtp(b"\x61\x2f\x90\x17", seq=5, ts=6000))
+    assert _rtp_nals(later) == [b"\x2f\x90\x17"]
+
+
+@pytest.mark.parametrize(
+    ("sps", "pps", "wrapped"),
+    [
+        (b"\x67\x4d\x00\x1f", b"\x68\xee\x3c\x80", False),  # reads as sent
+        (b"\x67\x67\x4d\x00\x1f", WRAPPED_PPS, True),  # reads one byte on: wrapped, not encrypted
+        (WRAPPED_SPS, WRAPPED_PPS, True),
+        (WRAPPED_SPS, b"\x68\xee\x3c\x80", False),  # encrypted behind its real header
+        (
+            WRAPPED_SPS,
+            b"\x68" + WRAPPED_SPS[1:17],
+            False,
+        ),  # long enough to be encrypted: no telling
+        (b"\x67\x9a\x41", WRAPPED_PPS, False),  # too short to judge
+    ],
+)
+def test_rtp_tells_a_wrapped_h264_camera_by_its_parameter_sets(
+    sps: bytes, pps: bytes, wrapped: bool
+) -> None:
+    rtp = RtpToPs()
+    out = _h264_keyframe(rtp, sps, pps, b"\x65\x88\x84\x21\x7f")
+    assert rtp.wrapped is wrapped
+    strip = 1 if wrapped else 0
+    assert _rtp_nals(out)[:2] == [sps[strip:], pps[strip:]]
+
+
+def test_rtp_leaves_h264_as_sent_until_a_parameter_set_tells() -> None:
+    rtp = RtpToPs()
+    out = rtp.feed(_rtp(b"\x65\x88\x84"))
+    assert rtp.wrapped is None
+    assert _rtp_nals(out) == [b"\x65\x88\x84"]
 
 
 CLEAR_SET = b"\x00\x00\x01\x40\x01\x0c\x01\xff\xff\x01\x60"

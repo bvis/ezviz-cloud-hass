@@ -7,13 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.15.2] - unreleased
 
-**No rush:** encryption passwords with lower-case letters are accepted now and the live view no longer fails right after a view closes or stays stuck after a failed start, plus a debug line for cameras whose live view never shows a picture. Install it whenever it suits you.
+**No rush:** the DB1 and TY1 cameras play with encryption on, encryption passwords with lower-case letters are accepted and the live view no longer fails right after a view closes or stays stuck after a failed start, plus a debug line for cameras whose live view never shows a picture. Install it whenever it suits you.
 
 ### Added
 - **A debug line for live streams that never show a frame (#61).** While no picture has come through, the debug log now shows the start of the bytes still waiting to be read, so a camera that sends its stream in another layout can be added. **Requests to EZVIZ:** none changed.
 - **A repair when a saved code doesn't decrypt the camera's video.** It shows in *Settings → Repairs* with the camera's name and what to check, and goes away once the code is changed or the video can be read. Until now it was only a line in the log. **Requests to EZVIZ:** none changed.
 
 ### Fixed
+- **The DB1 doorbell never showed video, and its correct verification code was refused (#71).** It sends H.264 with the start of every video unit encrypted too, where other cameras leave it readable. The live camera now finds out at the first keyframe which of the two a camera does, and decrypts the rest that way; this also makes the *Verification codes* form accept the code. Tested on a `CS-DB1-A0-1B3WPFR` with firmware V5.2.4 build 230404. Thanks @binkycode for the fix. **Requests to EZVIZ:** none changed.
+- **The TY1 camera never showed video with encryption on, and its correct verification code was refused (#71).** It sends H.264 with one extra header byte in front of every video unit and encrypts the unit behind it, its own header included. That byte was taken for the start of the unit, so the wrong bytes were decrypted. It is now dropped, and the video decrypts like the DB1's. Tested on a `CS-TY1-R101-1G2WF` with firmware V5.3.8 build 260825. Thanks @binkycode for this one too. **Requests to EZVIZ:** none changed.
 - **A video encryption password with lower-case letters was refused (#62).** The EZVIZ app lets you replace the label code with a password of 8 to 16 characters, upper and lower case. The *Verification codes* form turned it into capitals, so it never decrypted the video; the form now also says the password goes there. Label codes can still be typed in lower case. Thanks @ikuznetsoff for the fix. **Requests to EZVIZ:** none changed.
 - **The cameras show a "no photo" picture instead of an error when no photo is saved.** Photos are deleted after the days set in the options, and with none left the *Last photo* and *Live* cameras answered the dashboard with an error. **Requests to EZVIZ:** none changed.
 - **The card no longer writes the verification code to the browser console.** The player printed its settings there, the camera address with the code included, every time a live view started. It now only prints warnings and errors. **Requests to EZVIZ:** none changed.
