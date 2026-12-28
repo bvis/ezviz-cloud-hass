@@ -33,6 +33,7 @@ from .snapshot import (
     async_ps_to_jpeg,
     decrypt_packs,
     keep_video,
+    nal_header_size,
     parameter_set_reads,
 )
 
@@ -209,6 +210,7 @@ class LiveStream:
         packs: PackSplitter | None = None
         received = handed = 0
         checked = False  # whether the code was tried against a parameter set of this open
+        header: int | None = None  # clear bytes of each NAL header, known at the first keyframe
         loop = asyncio.get_running_loop()
         report_at = loop.time() + _REPORT_EVERY
         try:
@@ -263,8 +265,19 @@ class LiveStream:
                             if track
                             else batch
                         )
+                        if code and header is None:
+                            first = next((pack for pack, key in kept if key), None)
+                            if first is not None:
+                                header = await self._hass.async_add_executor_job(
+                                    nal_header_size, first, code, packs.codec
+                                )
+                                _LOGGER.debug(
+                                    "Live stream of %s: %d clear NAL header bytes",
+                                    self.camera.serial,
+                                    header,
+                                )
                         clear = await self._hass.async_add_executor_job(
-                            decrypt_packs, [p for p, _ in kept], code, packs.codec
+                            decrypt_packs, [p for p, _ in kept], code, packs.codec, header
                         )
                         if code and not checked:
                             unused = self._code_unused(kept, clear, packs.codec)
@@ -314,9 +327,11 @@ class LiveStream:
         out for the rest of this open. A code that doesn't fit is only reported.
         """
         for (raw, keyframe), plain in zip(kept, clear, strict=True):
-            if not keyframe or (sent := parameter_set_reads(raw, codec)) is None:
+            sent = parameter_set_reads(raw, codec) if keyframe else None
+            fits = parameter_set_reads(plain, codec) if keyframe else None
+            # An encrypted NAL header hides the parameter set until it is decrypted.
+            if sent is None and not fits:
                 continue
-            fits = parameter_set_reads(plain, codec)
             _LOGGER.debug(
                 "Live stream of %s: first keyframe reads as video as sent: %s, "
                 "after decrypting with the code: %s",

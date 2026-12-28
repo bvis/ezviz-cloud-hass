@@ -305,7 +305,9 @@ async def test_code_decrypts_and_skips_the_first_group(upstream: _Upstream) -> N
     stream = _stream("SECRET")
     calls = []
 
-    def fake_decrypt(packs: list[bytes], code: str, codec: str) -> list[bytes]:
+    def fake_decrypt(
+        packs: list[bytes], code: str, codec: str, header: int | None = None
+    ) -> list[bytes]:
         calls.append((code, codec))
         return [p.upper() for p in packs]
 
@@ -340,7 +342,9 @@ async def test_a_code_on_video_that_is_not_encrypted_is_left_out(
     stream = _stream("SECRET")
     key, later = _gop(CLEAR_SET), PACK + _pes(b"later")
 
-    def garble(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+    def garble(
+        packs: list[bytes], code: str | None, codec: str, header: int | None = None
+    ) -> list[bytes]:
         return [p.replace(CLEAR_SET, NOISE_SET).upper() if code else p for p in packs]
 
     with patch.object(live, "decrypt_packs", garble):
@@ -367,7 +371,9 @@ async def test_the_code_is_tried_on_the_first_keyframe_that_has_a_parameter_set(
     stream = _stream("SECRET")
     bare, key = _gop(b"bare"), _gop(CLEAR_SET)
 
-    def garble(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+    def garble(
+        packs: list[bytes], code: str | None, codec: str, header: int | None = None
+    ) -> list[bytes]:
         return [p.replace(CLEAR_SET, NOISE_SET) if code else p for p in packs]
 
     with patch.object(live, "decrypt_packs", garble):
@@ -386,7 +392,7 @@ async def test_a_code_that_does_not_fit_is_reported(
 ) -> None:
     stream = _stream("WRONG")
     key = _gop(NOISE_SET)
-    with patch.object(live, "decrypt_packs", lambda packs, code, codec: packs):
+    with patch.object(live, "decrypt_packs", lambda packs, code, codec, header: packs):
         assert await _first_frame(stream, upstream, IMKH + _gop(b"stale") + key + PACK) == key
     assert "saved for Door (BK1) does not decrypt its video" in caplog.text
 
@@ -397,13 +403,56 @@ async def test_a_code_that_fits_says_nothing(
     stream = _stream("RIGHT")
     key = _gop(NOISE_SET)
 
-    def decrypt(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+    def decrypt(
+        packs: list[bytes], code: str | None, codec: str, header: int | None = None
+    ) -> list[bytes]:
         return [p.replace(NOISE_SET, CLEAR_SET) for p in packs]
 
     with patch.object(live, "decrypt_packs", decrypt):
         assert await _first_frame(stream, upstream, IMKH + _gop(b"stale") + key + PACK) == _gop(
             CLEAR_SET
         )
+    assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+
+
+async def test_an_encrypted_nal_header_is_found_at_the_first_keyframe(
+    upstream: _Upstream, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The DB1 doorbell encrypts the H.264 NAL header too: nothing reads as sent."""
+    caplog.set_level(logging.DEBUG)
+    stream = _stream("RIGHT")
+    hidden, clear = b"\x00\x00\x01\x9c\x3b\x51\xe0", b"\x00\x00\x01\x67\x64\x00\x1f"
+    key, later = _gop(hidden, 0x1B), PACK + _pes(b"later")
+    sizes: list[tuple[bytes, str, str]] = []
+    headers: list[int | None] = []
+
+    def size(pack: bytes, code: str, codec: str) -> int:
+        sizes.append((pack, code, codec))
+        return 0
+
+    def decrypt(
+        packs: list[bytes], code: str | None, codec: str, header: int | None = None
+    ) -> list[bytes]:
+        headers.append(header)
+        return [p.replace(hidden, clear) for p in packs]
+
+    with (
+        patch.object(live, "nal_header_size", size),
+        patch.object(live, "decrypt_packs", decrypt),
+    ):
+        frames = stream.frames()
+        pending = asyncio.ensure_future(anext(frames))
+        await asyncio.sleep(0)
+        upstream.queue.put_nowait(IMKH + _gop(b"stale", 0x1B) + key + later + PACK)
+        assert await pending == _gop(clear, 0x1B)
+        assert await anext(frames) == later
+        await frames.aclose()
+    await stream.async_close()
+    assert sizes == [(key, "RIGHT", "h264")]  # asked once, at the first keyframe
+    assert headers
+    assert set(headers) == {0}
+    assert "0 clear NAL header bytes" in caplog.text
+    assert "as sent: no, after decrypting with the code: yes" in caplog.text
     assert not [r for r in caplog.records if r.levelno == logging.WARNING]
 
 
