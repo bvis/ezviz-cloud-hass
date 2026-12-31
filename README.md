@@ -39,6 +39,7 @@ Any camera the EZVIZ Open Platform can play should work. Tested so far:
 | Model | Type | Result |
 |---|---|---|
 | HP2 (`CS-HP2-R100-6E2WB-GR`) | Battery smart peephole, no RTSP, H.265 | Live view (card and live camera), recordings, *Capture photo* and *Record clip* work, wakes from sleep, encryption on |
+| HP4 (`CS-HP4-R100-6E2WPFBS`) | Smart peephole | Live view works, also on a dashboard (firmware V5.3.3) |
 | CP2 | Smart peephole | Live view in the card works ([#25](https://github.com/bvis/ezviz-cloud-hass/issues/25)) |
 | CP4 (`CS-CP4`, 2WPFBS, 2MP) | Smart peephole | Live view in the card works ([#26](https://github.com/bvis/ezviz-cloud-hass/issues/26)) |
 | CP4 Pro (`CS-CP4-R300-6Q6FW`, 6MP) | Smart peephole, H.265 | Live camera and *Capture photo* work ([#70](https://github.com/bvis/ezviz-cloud-hass/issues/70)) |
